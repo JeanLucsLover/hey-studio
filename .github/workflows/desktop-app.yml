@@ -1,0 +1,77 @@
+# Builds the Hey! Studio installer for Windows on GitHub's machines.
+# - Every push: a test installer, downloadable from the run's page (Artifacts) for 14 days.
+# - A tag like v0.9.1 (matching "version" in src-tauri/tauri.conf.json): a draft GitHub Release with the installer and
+#   latest.json. Publishing the release (not as a pre-release) is what makes installed copies offer "Update now":
+#   they read releases/latest/download/latest.json.
+# The installer is signed for updates with the key in the TAURI_SIGNING_PRIVATE_KEY secret (and its password in
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD); the app only accepts updates signed with it.
+# Windows only for now; macOS and Linux are one matrix entry each once the app is ready for them.
+name: Desktop app
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['app/**', 'src-tauri/**', 'LICENSE', 'THIRD_PARTY_NOTICES.md', '.github/workflows/desktop-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write # to attach the installer to a release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Check the tag matches the app's version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ('${{ github.ref_name }}' -ne "v$v") { throw "Tag ${{ github.ref_name }} but tauri.conf.json says $v" }
+      - name: Build the installer
+        working-directory: src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { npx --yes @tauri-apps/cli@2 build }
+          elseif ('${{ github.ref_type }}' -eq 'tag') { throw 'A release needs the TAURI_SIGNING_PRIVATE_KEY secret' }
+          else { # a test build without the key: no update files
+            Set-Content nokey.json '{"bundle":{"createUpdaterArtifacts":false}}'
+            npx --yes @tauri-apps/cli@2 build --config nokey.json
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Name it and write latest.json
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $name = if ('${{ github.ref_type }}' -eq 'tag') { "Hey-Studio-v$v-setup.exe" } else { 'Hey-Studio-test-' + '${{ github.sha }}'.Substring(0, 7) + '-setup.exe' }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $setup.FullName "out/$name"
+          if (-not (Test-Path "$($setup.FullName).sig")) { exit 0 } # test build without the key
+          $sig = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
+          $win = @{ signature = $sig; url = "https://github.com/${{ github.repository }}/releases/download/v$v/$name" }
+          @{
+            version = $v
+            notes = "Hey! Studio $v. What's new: https://github.com/${{ github.repository }}/releases/tag/v$v"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{ 'windows-x86_64' = $win; 'windows-x86_64-nsis' = $win }
+          } | ConvertTo-Json -Depth 5 | Set-Content out/latest.json -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hey-Studio-windows
+          path: out/
+          retention-days: 14
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          draft: true

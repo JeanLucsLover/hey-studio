@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window: the app's own commands (file access is limited in lib.rs) and the core APIs.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

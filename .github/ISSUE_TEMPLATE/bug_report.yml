@@ -1,0 +1,45 @@
+name: Something went wrong
+description: A problem with Hey! Studio, or with a mod it built
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Hey! Studio. Please don't attach game files or the game's own voice lines (your own recordings are fine).
+  - type: input
+    id: version
+    attributes:
+      label: Hey! Studio version
+      description: Top left of the app, next to its name.
+      placeholder: 0.9.0 beta
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you running it?
+      options:
+        - The Windows app
+        - In a browser (Chrome or Edge)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+      description: The steps, as best you remember (which tab, which buttons).
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead?
+      description: Any message the app showed, and a screenshot if you can (paste or drag it in here).
+    validations:
+      required: true
+  - type: input
+    id: longshot
+    attributes:
+      label: Longshot version (if it's about playing the mod)
+      placeholder: nightly-946

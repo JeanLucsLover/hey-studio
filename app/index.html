@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hey! Studio</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="shell">
+    <div id="update-bar" class="update-bar" role="status" hidden>
+      <span class="ut"></span>
+      <button type="button" class="go" title="Download and install it now. Hey! Studio closes and reopens by itself; your recordings and mods are kept">Update now</button>
+      <a href="https://github.com/JeanLucsLover/hey-studio/releases">What's new</a>
+      <button type="button" class="x" title="Hide this until the next new version" aria-label="Hide">×</button>
+    </div>
+    <nav id="tabs" role="tablist">
+      <span class="brand">Hey! Studio <span id="app-version" class="ver" title="Hey! Studio version">0.9.0 beta</span></span>
+      <button id="cur-mod" type="button" class="curmod" title="The mod you are working on. Click to change it (Setup)"></button>
+      <button role="tab" data-tab="setup" class="on">Setup</button>
+      <button role="tab" data-tab="lines" disabled>Lines</button>
+      <button role="tab" data-tab="record" disabled>Record</button>
+      <button role="tab" data-tab="mix" disabled>Mix</button>
+      <button role="tab" data-tab="build" disabled>Build mod</button>
+      <span id="status" class="t"></span>
+    </nav>
+
+    <main id="panes">
+      <section id="tab-setup" class="pane on">
+        <div class="setup">
+          <h1>Set up your game</h1>
+          <p class="dim">
+            Hey! Studio reads the voice lines from <b>your own copy</b> of Ocarina of Time: the <code>.nup</code> file
+            you use with Longshot. Nothing is uploaded; the lines are copied into the app's own storage on this PC.
+          </p>
+
+          <div id="mods-card" class="card">
+            <h2>Which mod are you working on?</h2>
+            <p class="dim">Each mod keeps its own recordings, takes, mixes and Build mod details. The game's voice lines are
+              shared, so you only extract them once.</p>
+            <div class="row">
+              <label for="mod-pick" class="dim">Working on</label>
+              <select id="mod-pick" title="Switch to another mod: the app reloads with its recordings and mixes"></select>
+              <button id="mod-new" type="button">New mod…</button>
+              <button id="mod-rename" type="button" title="Change this mod's name">Rename…</button>
+              <button id="mod-delete" type="button" title="Delete this mod's recordings, takes and mixes for good">Delete…</button>
+            </div>
+            <div id="mod-name-row" class="row" hidden>
+              <input id="mod-name-input" type="text" maxlength="80" aria-label="Mod name" placeholder="e.g. Richie overhaul">
+              <button id="mod-name-ok" type="button" class="primary">Create</button>
+              <button id="mod-name-cancel" type="button">Cancel</button>
+            </div>
+            <div class="row">
+              <button id="mod-backup" type="button" title="Save this mod as one .zip file: its recordings, every take, its mixes, which lines run long and its Build mod details (no game files)">Back up this mod…</button>
+              <label class="button" for="mod-restore-input" title="Open a backup .zip: it comes back as a new mod, next to the ones you have (nothing is replaced)">Restore a backup…</label>
+              <input id="mod-restore-input" type="file" accept=".zip,application/zip" hidden>
+              <button id="mod-cancel" type="button" hidden>Cancel</button>
+            </div>
+            <div id="mod-msg" class="info" hidden></div>
+            <p id="app-data" class="dim small" hidden></p>
+          </div>
+
+          <div id="library-card" class="card" hidden>
+            <h2>Voice lines ready</h2>
+            <p id="library-summary"></p>
+            <div class="row">
+              <button id="go-lines" class="primary">Browse lines</button>
+              <button id="re-extract">Extract again…</button>
+            </div>
+          </div>
+
+          <div id="pick-card" class="card">
+            <h2 id="pick-title">1. Choose your .nup</h2>
+            <p class="dim">The game file you already use with Longshot.
+              <span class="rom-help"><button type="button" class="linkish" aria-describedby="rom-help-note">Where do I download the ROM?</button><span id="rom-help-note" class="pop" role="tooltip">Hey! Studio doesn't come with the game, and it can't tell you where to download it.</span></span></p>
+            <div class="row">
+              <label class="button primary" for="nup-input">Choose .nup file…</label>
+              <input id="nup-input" type="file" accept=".nup" hidden>
+              <button id="dev-nup" hidden>Use the dev server's .nup</button>
+            </div>
+            <div id="nup-info" class="info" hidden></div>
+            <div class="row">
+              <button id="extract" class="primary" hidden>2. Extract voice lines</button>
+              <button id="cancel" hidden>Cancel</button>
+            </div>
+            <div id="progress" hidden>
+              <progress id="progress-bar" max="1" value="0"></progress>
+              <div id="progress-text" class="dim"></div>
+            </div>
+          </div>
+          <p class="dim small about">Hey! Studio <span id="about-version">0.9.0 beta</span> · Copyright © 2026 Voice Guy Chris ·
+            Free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL v3 or later</a>,
+            with no warranty · <a href="https://github.com/JeanLucsLover/hey-studio" target="_blank" rel="noopener">Source code</a> ·
+            <a href="https://github.com/JeanLucsLover/hey-studio/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></p>
+        </div>
+      </section>
+
+      <section id="tab-lines" class="pane">
+        <div class="lines">
+          <aside id="who-list" aria-label="Characters"></aside>
+          <div class="lines-main">
+            <header>
+              <div class="chips" role="group" aria-label="Kind">
+                <button data-kind="" class="on">All</button>
+                <button data-kind="cutscene">Cutscenes</button>
+                <button data-kind="callout">Call-outs</button>
+                <button data-kind="message">In-game messages</button>
+              </div>
+              <button id="only-mine" type="button" class="chip" aria-pressed="false" title="Show only lines you have a recording for">With your recording</button>
+              <input id="search" type="search" placeholder="Search words or line id" aria-label="Search">
+              <span id="count" class="dim"></span>
+              <span id="sel-info" hidden><span id="sel-count"></span> <button id="sel-clear" type="button" class="link">Clear</button>
+                <select id="sel-mix" aria-label="Use a mix for the selected lines" title="Choose which mix the selected lines go through (lines you recorded in Hey! Studio)"></select></span>
+              <label class="button" for="takes-input" title="Add WAV files named after their lines (you can also drop files or a folder onto the list, or drop one file onto a line to use it for that line, whatever it is called)">Add your recordings…</label>
+              <input id="takes-input" type="file" accept=".wav,audio/wav" multiple hidden>
+              <button id="export">Export WAVs…</button>
+            </header>
+            <div id="notice" class="notice" role="status" hidden>
+              <div id="notice-text"></div>
+              <button id="notice-close" type="button" class="link" aria-label="Close">✕</button>
+            </div>
+            <div id="who-uses" class="who-uses" hidden></div>
+            <div id="table-wrap">
+              <table id="table">
+                <colgroup><col class="c-pick"><col class="c-play"><col data-col="who"><col data-col="line"><col data-col="story"><col><col class="c-len"><col class="c-yours"></colgroup>
+                <thead><tr><th class="pick"><input id="pick-all" type="checkbox" aria-label="Select all lines shown"></th><th></th><th data-sort="who">Who</th><th data-sort="line">Line</th><th data-sort="story">Scene</th><th data-sort="words">Words</th><th class="num" data-sort="length">Length</th><th class="yours-col" data-sort="yours">Yours</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <p id="empty" class="dim" hidden>No lines match.</p>
+            </div>
+            <div id="drop-hint" hidden>Drop WAV files or a folder to add your recordings</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-record" class="pane">
+        <div class="rec">
+          <header class="bar">
+            <select id="rec-by" aria-label="Browse by" title="Browse the lines by character, or by scene (cutscenes, in order)">
+              <option value="who">By character</option><option value="scene">By scene</option>
+            </select>
+            <select id="rec-who" aria-label="Character"></select>
+            <select id="rec-scene" aria-label="Scene" hidden></select>
+            <select id="rec-kind" aria-label="Kind">
+              <option value="">All kinds</option><option value="cutscene">Cutscenes</option>
+              <option value="callout">Call-outs</option><option value="message">In-game messages</option><option value="sound">Voice sounds</option>
+            </select>
+            <select id="rec-filter" aria-label="Show">
+              <option value="all">All lines</option><option value="todo">Not recorded yet</option><option value="done">Recorded</option>
+            </select>
+            <input id="rec-search" type="search" placeholder="Search  ( / )" aria-label="Search lines" autocomplete="off" spellcheck="false">
+            <span id="rec-progress" class="dim"></span>
+            <span class="spacer"></span>
+            <span class="devices">
+            <button id="mic-on" type="button" title="Ask for the microphone so you can check your level before recording">Turn on microphone</button>
+            <select id="mic-dev" aria-label="Microphone" title="The microphone or audio interface you record with"></select>
+            <select id="mic-ch" aria-label="Input channel" title="Which input of your interface to record">
+              <option value="0">Input 1 (left)</option><option value="1">Input 2 (right)</option><option value="2">Both mixed</option>
+            </select>
+            <div id="mic-meter" title="Input level (red: too loud, it clips)"><div></div></div>
+            <select id="out-dev" aria-label="Output" title="Where everything plays (originals, your takes, the mix, the count-in): speakers or headphones"></select>
+            </span>
+          </header>
+          <div class="opts-split">
+            <!-- above the list (the same width, also when the divider is dragged): browsing -->
+            <div class="bar opts opts-list">
+              <label title="What plays when you move to a line">Play <select id="rec-onsel" aria-label="What plays when you move to a line"><option value="original">original</option><option value="yours">recorded</option><option value="mixed" title="Your take through its mix (a finished recording plays as it is)">mixed</option><option value="none">nothing</option></select> on select</label>
+            </div>
+            <!-- above the recording side: recording and editing -->
+            <div class="bar opts opts-rec">
+              <label title="Plays the original while you record, to match its timing (use headphones)"><input type="checkbox" id="rec-cue"> Original while recording</label>
+              <label title="Beeps before recording starts, one a second (R or Esc cancels). They are not recorded.">Count-in
+                <select id="rec-count" aria-label="Count-in"><option value="0">off</option><option value="1">1 beep</option><option value="2">2 beeps</option><option value="3">3 beeps</option><option value="4">4 beeps</option></select></label>
+              <label title="Plays your take as soon as you stop recording"><input type="checkbox" id="rec-playback"> Play back after recording</label>
+              <label title="Cut the silence from the start and end of each new take"><input type="checkbox" id="rec-trim"> Auto-trim new takes</label>
+              <label title="Edits snap to the nearest point (within 10 ms) where the wave crosses the middle line, so cuts and silences don't click"><input type="checkbox" id="rec-zc"> Edit at zero crossings</label>
+            </div>
+          </div>
+          <div class="rec-body">
+            <div id="rec-list" role="listbox" aria-label="Lines"></div>
+            <p id="rec-empty" class="dim" hidden>No lines match.</p>
+            <div id="rec-split" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
+            <div class="rec-detail">
+              <div id="rec-say">
+                <div id="rec-label" class="dim"></div>
+                <div id="rec-words"></div>
+                <div id="rec-users" class="dim small" hidden></div>
+                <div id="rec-scene-info" class="small" hidden>
+                  <span id="rec-scene-name" class="dim"></span>
+                  <button id="b-scene" type="button" title="Hear this line's whole scene in order: everyone's lines, yours where you have them">▶ Play scene</button>
+                </div>
+                <div id="rec-stats" class="dim"></div>
+              </div>
+              <div id="rec-wave"><canvas id="rec-big"></canvas><canvas id="rec-over"></canvas></div>
+              <div class="wavezoom">
+                <div id="rec-scroll" class="hscroll off" role="scrollbar" aria-orientation="horizontal" aria-label="Scroll the timeline"
+                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"
+                  title="Drag to scroll along the timeline when zoomed in (or use the mouse wheel over it)"><div class="thumb"></div></div>
+                <span class="zoomctl" title="Zoom the timeline in and out (or Ctrl+wheel over it, which zooms at the mouse)">
+                  <button id="rec-zoom-out" type="button" aria-label="Zoom out">−</button>
+                  <input id="rec-zoom" type="range" min="0" max="100" value="0" aria-label="Zoom">
+                  <button id="rec-zoom-in" type="button" aria-label="Zoom in">+</button>
+                  <span id="rec-zoom-val" class="dim" title="Double-click to show the whole line">1.0×</span>
+                </span>
+              </div>
+              <div id="rec-long" class="runlong" hidden>
+                <span class="dim">In the mod:</span>
+                <span class="seg" role="group" aria-label="In the mod">
+                  <button id="rec-long-cut" type="button" aria-pressed="true" title="The end past the original is cut off (with a short fade) when the mod is built">Cut at the original</button>
+                  <button id="rec-long-run" type="button" aria-pressed="false" title="Your whole take goes into the mod. The game plays it to the end, but the next line does not wait: they can play over each other">Let it run long</button>
+                </span>
+                <span id="rec-long-text"></span>
+                <span id="rec-long-hint" class="dim small"></span>
+              </div>
+              <div class="tools">
+                <button id="b-rec" class="recbtn">● Record <kbd>R</kbd></button>
+                <button id="b-orig">▶ Original <kbd>Space</kbd></button>
+                <button id="b-mine">▶ Mine <kbd>P</kbd></button>
+                <button id="b-mixed">▶ Mixed <kbd>M</kbd></button>
+                <select id="rec-mix" aria-label="Mix for this line" title="Which mix this line goes through (mixes are made on the Mix tab)"></select>
+                <span class="sep"></span>
+                <span class="autotrim"><button id="b-auto" title="Cut the silence from the start and end">✂ Auto-trim <kbd>A</kbd></button><button id="rec-trim-set" type="button" class="gear" aria-expanded="false" aria-controls="trim-panel" aria-label="Auto-trim settings" title="Auto-trim settings: how much it cuts">⚙</button></span>
+                <button id="b-del" title="Remove the highlighted part (the take gets shorter)">Delete highlighted <kbd>Backspace</kbd></button>
+                <span class="autotrim"><button id="b-sil" title="Replace the highlighted part with silence (the take keeps its length; S does it too)">Silence highlighted <kbd>Del</kbd></button><button id="rec-sil-set" type="button" class="gear" aria-expanded="false" aria-controls="sil-panel" aria-label="Silence settings" title="Silence settings: the fade into and out of the silence">⚙</button></span>
+                <button id="b-keep" title="Keep only the highlighted part">Keep highlighted <kbd>T</kbd></button>
+                <button id="b-undo">↶ Undo <kbd>Ctrl+Z</kbd></button>
+                <span class="sep"></span>
+                <button id="b-next">Next unrecorded <kbd>U</kbd></button>
+                <select id="rec-takes" aria-label="Earlier takes" title="Every take you record is kept: pick one to use it again"></select>
+                <button id="b-remove" class="link" title="Remove your recording of this line">Remove recording</button>
+              </div>
+              <div id="trim-panel" class="bar opts trimset" hidden>
+                <b>Auto-trim</b>
+                <label title="Which ends of a take auto-trim cuts">Trim <select id="ts-ends"><option value="both">start and end</option><option value="start">start only</option><option value="end">end only</option></select></label>
+                <label title="Room left before your first sound">Keep before the start <input type="number" id="ts-pre" min="0" max="1000" step="10"> ms</label>
+                <label title="Room left after your last sound, before the fade-out">Keep after the end <input type="number" id="ts-post" min="0" max="2000" step="10"> ms</label>
+                <label title="A sound this soon after your last word (a final &quot;t&quot;, a soft ending) still counts as part of the line">Last-word gap <input type="number" id="ts-gap" min="0" max="1000" step="10"> ms</label>
+                <label title="How far above the room noise the fading end of your last word must be to be kept. Lower keeps more of the tail; raise it in a noisy room.">Tail above room noise <input type="number" id="ts-tailDb" min="2" max="30" step="1"> dB</label>
+                <label title="How long the very end fades out">Fade-out <input type="number" id="ts-fade" min="0" max="500" step="5"> ms</label>
+                <button id="ts-reset" type="button" class="link">Reset</button>
+                <span class="dim">For new takes and the Auto-trim button. To redo a take: <kbd>Ctrl+Z</kbd> back to it untrimmed, then <kbd>A</kbd>.</span>
+              </div>
+              <div id="sil-panel" class="bar opts trimset" hidden>
+                <b>Silence highlighted</b>
+                <label title="Your voice fades out just before the silence and back in just after it, so there's no click where they meet. 0: no fade.">Fade into and out of the silence <input type="number" id="ss-fade" min="0" max="200" step="1"> ms</label>
+                <button id="ss-reset" type="button" class="link">Reset</button>
+                <span class="dim">A few ms stops a click; longer makes a softer edge.</span>
+              </div>
+              <p class="dim small hint">Drag on your take (the lower lane) to highlight part of it: <kbd>Backspace</kbd> removes it,
+                <kbd>Del</kbd> replaces it with silence (same length), <kbd>T</kbd> keeps only it, dragging the highlight left or right slides it. Click either lane to play from there.</p>
+            </div>
+          </div>
+          <footer class="bar">
+            <span id="rec-msg"></span>
+            <span class="spacer"></span>
+            <span id="rec-save" class="ok"></span>
+            <span class="dim small"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>R</kbd> record/stop · <kbd>Space</kbd> original · <kbd>P</kbd> mine · <kbd>M</kbd> mixed · <kbd>U</kbd> next unrecorded</span>
+          </footer>
+        </div>
+      </section>
+
+      <section id="tab-mix" class="pane">
+        <div class="mix2">
+          <aside class="mix-list">
+            <h2>Mixes</h2>
+            <div id="mixes" role="list"></div>
+            <select id="mix-new" aria-label="New mix from a preset" title="Start a new mix from a ready-made one"></select>
+            <div class="row">
+              <label class="button" for="mix-import-input" title="Load a mix you saved, or Navi Studio's mix_settings.json">Load…</label>
+              <input id="mix-import-input" type="file" accept=".json,application/json" hidden>
+              <button id="mix-export" type="button" title="Save this mix to a file, to back it up or share it">Save…</button>
+            </div>
+            <p class="dim small">Each line goes through its own choice of mix, else its character's, else the default.
+              Every mix is the same chain: switch stages on or off and set them; Game fit is always last.
+              For noise removal and repairs, clean your takes in your own editor first (below).</p>
+            <section class="rt-side" aria-labelledby="rt-title">
+              <h2 id="rt-title">Clean up in your own editor</h2>
+              <p class="dim small">Before the mix: export recordings as one long WAV with a marker for each line, clean them
+                up in iZotope RX, Audition, Reaper or any editor, then bring the file back. Hey! Studio cuts it into the lines
+                again, and they go through their mix as before.</p>
+              <select id="rt-who" aria-label="Recordings to export"></select>
+              <button id="rt-export" type="button">Export for editing…</button>
+              <label class="button" for="rt-import-input" title="Choose the edited WAV (and the .json saved next to it, if Hey! Studio asks for it)">Bring back the edited file…</label>
+              <input id="rt-import-input" type="file" accept=".wav,.json,audio/wav,application/json" multiple hidden>
+              <button id="rt-cancel" type="button" hidden>Cancel</button>
+              <p class="small"><b>Before you export:</b> trim each take on the Record tab (Auto-trim, or Delete highlighted)
+                and make any cuts there. In your editor the length has to stay the same, so that's the place for trimming.</p>
+              <p class="warn small">⚠ Keep the length exactly the same: noise reduction, EQ and compression are fine, but don't
+                delete, insert, trim or move any audio (replace a noise with silence instead). Save it as a 48 kHz WAV.</p>
+              <p id="rt-msg" class="dim small"></p>
+            </section>
+          </aside>
+          <div class="mix-main">
+            <header class="bar">
+              <input id="mix-name" type="text" aria-label="Mix name" title="Rename this mix" spellcheck="false">
+              <button id="mix-dup" type="button" title="Make a copy of this mix to try changes on">Duplicate</button>
+              <button id="mix-del" type="button" title="Delete this mix (Ctrl+Z brings it back)">Delete</button>
+              <span class="sep"></span>
+              <span class="dim">Used for:</span>
+              <span id="mix-is-default" class="chip on" title="Lines with no other choice use this mix">Default</span>
+              <button id="mix-make-default" type="button" class="chip" title="Every line without its own or its character's mix uses the default">Make default</button>
+              <span id="mix-who" class="chips"></span>
+              <select id="mix-add-who" aria-label="Use this mix for a character"></select>
+              <span id="mix-lines" class="dim small" hidden><span id="mix-lines-n"></span>
+                <button id="mix-clear-lines" type="button" class="link" title="Those lines go back to their character's mix">clear</button></span>
+            </header>
+            <div id="mix-none" class="info" hidden>Record some lines on the <b>Record</b> tab to hear them through your mixes here.
+              Lines you imported as finished files are used as they are.</div>
+            <div id="mix-listen">
+              <div class="bar">
+                <button id="mix-prev" type="button" title="Previous line ( , )" aria-label="Previous line">◀</button>
+                <select id="mix-line" aria-label="Line to listen to"></select>
+                <button id="mix-next" type="button" title="Next line ( . )" aria-label="Next line">▶</button>
+                <span class="sep"></span>
+                <button id="mix-orig" type="button">▶ Original <kbd>1</kbd></button>
+                <button id="mix-raw" type="button">▶ Raw take <kbd>2</kbd></button>
+                <button id="mix-mixed" type="button">▶ Mixed <kbd>3</kbd></button>
+                <label title="Play your raw and mixed take at the original's loudness, to compare the sound rather than the level"><input type="checkbox" id="mix-match"> Match loudness</label>
+                <label><input type="checkbox" id="mix-loop"> Loop</label>
+                <span id="mix-busy" class="dim" hidden>Mixing…</span>
+              </div>
+              <div id="mix-other" class="info warn" hidden><span id="mix-other-text"></span>
+                <button id="mix-use-here" type="button" title="This line goes through the mix you are editing from now on">Use this mix for this line</button></div>
+              <div class="mix-top">
+                <div id="mix-wave"><canvas id="mix-canvas"></canvas><canvas id="mix-over"></canvas></div>
+                <div class="mix-side">
+                  <table id="mix-stats" class="summary">
+                    <thead><tr><th></th><th class="num">Loudness</th><th class="num">Peak</th><th class="num">Length</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                  <p id="mix-target" class="dim small"></p>
+                </div>
+              </div>
+            </div>
+            <div class="strips">
+              <div class="strip-row"><span class="lab">This mix<br><span class="dim small">power button: on/off</span></span>
+                <div id="strip-chain" class="strip"></div></div>
+            </div>
+            <div id="plugin-panel"></div>
+            <footer class="bar">
+              <span id="mix-msg" class="dim">Changes are saved as you go.</span>
+              <span class="spacer"></span>
+              <span class="dim small"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> play · <kbd>Space</kbd> stop/mixed · <kbd>,</kbd><kbd>.</kbd> line · <kbd>Ctrl+Z</kbd> undo · stages: <kbd>←→</kbd> pick, <kbd>B</kbd> on/off</span>
+            </footer>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-build" class="pane">
+        <div class="setup">
+          <h1>Build mod</h1>
+          <p class="dim">Turns your recordings into a mod folder for Longshot. Each line is fitted to the exact length
+            of the original (the game's scenes are timed to it), unless you let it run long on the Record tab, and converted to
+            the game's own formats.</p>
+
+          <div class="card">
+            <h2>Mod details</h2>
+            <div class="form">
+              <label for="mod-name">Name</label><input id="mod-name" type="text" placeholder="My voice mod">
+              <label for="mod-author">Author</label><input id="mod-author" type="text" placeholder="Your name (optional)">
+              <label for="mod-version">Version</label><input id="mod-version" type="text" placeholder="1.0.0">
+            </div>
+            <p class="dim small">Mod id: <code id="mod-id"></code></p>
+            <label class="check" title="Next to the mod's folder, also save it as one .zip file, ready to upload (GameBanana…) or send to someone"><input type="checkbox" id="mod-zip"> Also save a .zip to share</label>
+            <div class="row">
+              <button id="build-install" class="primary" hidden>Build and install into Longshot</button>
+              <button id="build" class="primary">Build mod…</button>
+              <button id="build-cancel" hidden>Cancel</button>
+            </div>
+            <p class="dim small">You choose a folder; the mod is written into a new folder inside it, named after the mod.
+              Building again into the same place replaces that mod's files (and its .zip).</p>
+            <div id="build-progress" hidden>
+              <progress id="build-bar" max="1" value="0"></progress>
+              <div id="build-text" class="dim"></div>
+            </div>
+          </div>
+          <div id="build-result" class="notice card" hidden></div>
+
+          <div class="card">
+            <h2>Your recordings</h2>
+            <div id="build-summary"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="import-kind">
+    <form method="dialog">
+      <h2>Add <span id="import-n"></span></h2>
+      <p id="import-q">Are these finished, or raw takes for Hey! Studio to mix?</p>
+      <div class="choices">
+        <button value="imported" class="primary">Finished<br><span class="small">Used as they are</span></button>
+        <button value="recorded">Raw takes<br><span class="small">Mixed with their mix (Mix tab)</span></button>
+      </div>
+      <div class="row"><button value="" class="link">Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="export-kind" class="export-dialog">
+    <form method="dialog">
+      <h2>Export <span id="export-n"></span></h2>
+      <p>What should the WAV files be?</p>
+      <div class="choices">
+        <button value="original">Originals<br><span class="small">The game's own lines</span></button>
+        <button value="yours" id="export-yours">Your recordings<br><span class="small">As they are, with your edits, not mixed</span></button>
+        <button value="mixed" id="export-mixed">Mixed<br><span class="small">As they go into the mod</span></button>
+      </div>
+      <p id="export-note" class="dim small"></p>
+      <div class="row"><button value="" class="link">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="scene-player" class="scene-dialog" aria-labelledby="sp-title">
+    <div class="sp-head">
+      <div><h2 id="sp-title"></h2><div id="sp-sub" class="dim small"></div></div>
+      <button id="sp-close" type="button" class="link" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="row sp-opts">
+      <label title="Lines you have no recording for always play the original">Play
+        <select id="sp-src" aria-label="Which version of your lines to play">
+          <option value="mixed">your lines mixed</option>
+          <option value="mine">your lines raw (not mixed)</option>
+          <option value="original">the originals only</option>
+        </select></label>
+      <label title="The pause between one line and the next. The game's own timing may differ">Pause between lines
+        <input id="sp-gap" type="range" min="0" max="20" step="1"> <span id="sp-gap-val" class="dim"></span></label>
+    </div>
+    <div id="sp-list" class="sp-list" role="list" aria-label="The scene's lines"></div>
+    <div class="row sp-foot">
+      <button id="sp-play" type="button" class="primary">▶ Play</button>
+      <button id="sp-stop" type="button" title="Stop and go back to the first line">■ Stop</button>
+      <span id="sp-msg" class="dim"></span>
+      <span class="dim small sp-keys"><kbd>Space</kbd> play / pause · <kbd>↑</kbd> <kbd>↓</kbd> line · click a line to play from there · <kbd>Esc</kbd> close</span>
+    </div>
+  </dialog>
+</body>
+</html>

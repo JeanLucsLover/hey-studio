@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Hey! Studio's icon: a glowing fairy (an orb of light with two pairs of wings) on a dark tile.
+       Drawn for Hey! Studio; rendered to icon.png / icon.ico by dev/make-icons.js. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2a3a"/>
+      <stop offset="1" stop-color="#0b0f15"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7fd6ff" stop-opacity="0.5"/>
+      <stop offset="0.5" stop-color="#4cc2ff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#4cc2ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="0.42" cy="0.38" r="0.62">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.4" stop-color="#eefaff"/>
+      <stop offset="0.8" stop-color="#9be0ff"/>
+      <stop offset="1" stop-color="#5cc8ff"/>
+    </radialGradient>
+    <linearGradient id="wing" x1="0.5" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#bfeaff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#e9f8ff" stop-opacity="0.35"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#tile)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="52.5" fill="none" stroke="#4cc2ff" stroke-opacity="0.3" stroke-width="3"/>
+  <circle cx="128" cy="132" r="100" fill="url(#halo)"/>
+  <!-- wings: an upper pair swept up and out, a smaller lower pair; slim at the body, see-through -->
+  <g id="wings" fill="url(#wing)" stroke="#f2fbff" stroke-opacity="0.9" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M116 126 C 100 104, 72 62, 48 58 C 28 55, 22 78, 38 94 C 56 112, 92 124, 116 132 Z"/>
+    <path d="M140 126 C 156 104, 184 62, 208 58 C 228 55, 234 78, 218 94 C 200 112, 164 124, 140 132 Z"/>
+    <path d="M118 142 C 100 148, 74 164, 66 182 C 60 198, 76 206, 90 194 C 104 182, 114 162, 120 150 Z"/>
+    <path d="M138 142 C 156 148, 182 164, 190 182 C 196 198, 180 206, 166 194 C 152 182, 142 162, 136 150 Z"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round">
+    <path d="M114 126 C 92 104, 66 80, 42 72"/>
+    <path d="M142 126 C 164 104, 190 80, 214 72"/>
+    <path d="M118 148 C 104 164, 86 180, 72 190"/>
+    <path d="M138 148 C 152 164, 170 180, 184 190"/>
+  </g>
+  <!-- the light, glowing -->
+  <circle cx="128" cy="135" r="38" fill="#8fdcff" opacity="0.85" filter="url(#blur)"/>
+  <circle cx="128" cy="135" r="30" fill="url(#core)"/>
+  <circle cx="118" cy="124" r="8" fill="#ffffff" opacity="0.95"/>
+  <!-- sparkles -->
+  <g fill="#ffffff">
+    <path d="M200 156 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" opacity="0.85"/>
+    <path d="M60 128 l2.2 5.8 5.8 2.2 -5.8 2.2 -2.2 5.8 -2.2 -5.8 -5.8 -2.2 5.8 -2.2 z" opacity="0.6"/>
+    <path d="M150 34 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z" opacity="0.6"/>
+  </g>
+</svg>

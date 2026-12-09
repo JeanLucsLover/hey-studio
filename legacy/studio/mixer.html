@@ -1,0 +1,51 @@
+<div id="app" class="mxapp">
+  <header>
+    <button id="btnOpen" class="primary">Open project folder…</button>
+    <button id="btnReopen" style="display:none">Reopen last</button>
+    <span id="folderName" class="dim"></span>
+    <span class="spacer"></span>
+    <select id="preset" title="Chain presets"></select>
+    <button id="btnSavePreset">Save preset…</button><button id="btnDelPreset">Delete</button><button id="btnExport">Export</button><button id="btnImport">Import</button>
+    <button id="btnRender1" title="Write only this line to processed/">Render this line</button>
+    <button id="btnRenderAll" class="primary">Render all → processed/</button>
+  </header>
+  <div id="body">
+    <div id="left">
+      <div id="lefthdr"><select id="listMode" class="sel2"><option value="rec">Recorded lines</option><option value="all">All lines</option></select><span id="count"></span></div>
+      <div id="list" tabindex="0"></div>
+    </div>
+    <div id="center">
+      <div id="abrow">
+        <button class="ab" data-k="orig">Original Navi<small id="sub-orig">&nbsp;</small><kbd>1</kbd></button>
+        <button class="ab" data-k="raw">Mine · raw<small id="sub-raw">&nbsp;</small><kbd>2</kbd></button>
+        <button class="ab" data-k="proc">Mine · processed<small id="sub-proc">&nbsp;</small><kbd>3</kbd></button>
+        <button class="ab" data-k="procB" id="abB" style="display:none">Mine · snapshot B<small id="sub-procB">&nbsp;</small><kbd>4</kbd></button>
+        <button class="ab" data-k="ref">Reference line<small id="sub-ref">&nbsp;</small><kbd>5</kbd></button>
+        <span style="width:6px"></span>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <div style="display:flex;gap:6px;align-items:center"><button id="refPrev">◀</button><select id="refSel" class="sel2" style="max-width:260px"></select><button id="refNext">▶</button></div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <label class="chk"><input type="checkbox" id="chkDeku" checked> Deku-tagged only</label>
+            <label class="chk" title="Play every source at the processed line's loudness, so you compare tone not volume"><input type="checkbox" id="chkMatch"> Match loudness <kbd>M</kbd></label>
+            <label class="chk"><input type="checkbox" id="chkLoop" checked> Loop <kbd>L</kbd></label>
+          </div>
+        </div>
+        <span class="spacer"></span>
+        <button id="btnSnap" title="Keep the current chain settings as snapshot B to compare against">Snapshot chain as B</button>
+      </div>
+      <div id="lanes"><canvas id="cLanes"></canvas><canvas id="cOver"></canvas></div>
+      <div id="lower">
+        <div id="specwrap"><canvas id="cSpec"></canvas></div>
+        <div id="loud"></div>
+      </div>
+    </div>
+    <div id="right"></div>
+  </div>
+  <footer><span id="stMsg">No folder open</span><span id="stSave"></span><span class="spacer"></span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> line · <kbd>1</kbd>–<kbd>5</kbd> switch source (keeps position) · <kbd>Space</kbd> play/stop · <kbd>M</kbd> match loudness · <kbd>L</kbd> loop · <kbd>[</kbd><kbd>]</kbd> reference line · <kbd>R</kbd> render line · double-click a slider to reset it</span></footer>
+  <div id="empty"><b>Mixer / A–B</b>
+    <div>Open the <kbd>navi_to_record</kbd> folder (the same one the Recorder uses).<br>Tweak the chain, compare your line against the original Navi and the Deku Tree, then render everything to <kbd>processed</kbd>.</div>
+    <div style="display:flex;gap:8px"><button id="btnOpen2" class="primary">Open project folder…</button><button id="btnReopen2" style="display:none"></button></div>
+    <div id="unsupported" style="color:var(--bad);display:none">This browser can't open folders. Use Google Chrome or Microsoft Edge.</div>
+  </div>
+</div>

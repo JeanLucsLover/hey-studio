@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Navi Recorder v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#15171b; --panel:#1b1e24; --panel2:#20242b; --line:#2b3039; --text:#d9dde3; --dim:#8b93a1;
+    --accent:#4cc2ff; --accent2:#2a7fb0; --sel:#24425a; --rec:#ff4d4d; --mine:#ffb454; --ok:#6bdc8c; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.35 "Segoe UI",system-ui,sans-serif}
+  #app{display:flex;flex-direction:column;height:100%}
+  header{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  button,select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 10px;font:inherit;cursor:pointer}
+  select{padding:5px 6px;max-width:230px}
+  button:hover{border-color:var(--accent2)} button.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  button.rec{background:#5a1f24;border-color:#8a2c33} button.rec.on{background:var(--rec);border-color:var(--rec);color:#fff;animation:pulse 1s infinite}
+  @keyframes pulse{50%{filter:brightness(1.25)}}
+  label.chk{display:flex;gap:5px;align-items:center;color:var(--dim);cursor:pointer;user-select:none;white-space:nowrap}
+  .spacer{flex:1}
+  #meterwrap{width:120px;height:10px;background:#101216;border:1px solid var(--line);border-radius:3px;overflow:hidden;position:relative}
+  #meter{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#3ecf6a 0,#3ecf6a 70%,#ffd24d 85%,#ff4d4d 100%)}
+  #progress{color:var(--dim)} #progress b{color:var(--ok)}
+  #listwrap{flex:1;min-height:150px;position:relative;overflow:hidden}
+  #list{position:absolute;inset:0;overflow:auto;outline:none}
+  #lhdr{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:44px minmax(220px,1fr) 250px 250px 96px;height:26px;background:var(--panel);border-bottom:1px solid var(--line);color:var(--dim);font-weight:600;min-width:900px}
+  #lhdr div{padding:5px 8px;border-right:1px solid var(--line)}
+  #rows{position:relative;min-width:900px}
+  .row{position:absolute;left:0;right:0;height:66px;display:grid;grid-template-columns:44px minmax(220px,1fr) 250px 250px 96px;border-bottom:1px solid #1d2026;cursor:default}
+  .row:nth-child(even){background:#181b20} .row:hover{background:#1e2229}
+  .row.sel{background:var(--sel)!important}
+  .row>div{padding:4px 8px;overflow:hidden;border-right:1px solid #1d2026;display:flex;flex-direction:column;justify-content:center;min-width:0}
+  .idx{color:var(--dim);align-items:flex-end}
+  .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tx{color:var(--dim);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .cell canvas{width:100%;height:42px;display:block;background:#101216;border-radius:3px}
+  .cell .meta{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:2px;font-variant-numeric:tabular-nums}
+  .cell.o canvas{} .badge{padding:0 5px;border-radius:3px;font-size:11px}
+  .b-ok{background:#1f4a2d;color:#9df0b4} .b-long{background:#5a4217;color:#ffd27a} .b-short{background:#173a5a;color:#8ccbff} .b-none{color:var(--dim)} .b-clip{background:#5a1f24;color:#ff9b9b}
+  .acts{flex-direction:row!important;gap:4px;align-items:center}
+  .acts button{padding:3px 7px}
+  #detail{height:300px;flex:none;background:#101216;border-top:1px solid var(--line);display:flex;min-height:0}
+  #say{width:34%;min-width:280px;padding:12px 16px;overflow:auto;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+  #say .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  #say .big{font-size:22px;line-height:1.3;color:#fff}
+  #say .stats{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  #say .stats b{color:var(--text);font-weight:600}
+  #bigwrap{flex:1;position:relative;min-width:0}
+  #bigwrap canvas{position:absolute;left:0;top:0;width:100%;height:calc(100% - 38px)}
+  #over{cursor:crosshair}
+  #tools{position:absolute;left:0;right:0;bottom:0;height:38px;overflow:hidden;display:flex;gap:6px;align-items:center;padding:0 10px;background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
+  #tools .t{color:var(--dim);margin-left:8px}
+  footer{display:flex;gap:14px;padding:4px 10px;background:var(--panel);border-top:1px solid var(--line);color:var(--dim);font-size:12px;flex-wrap:wrap}
+  footer .s-ok{color:var(--ok)} footer .s-warn{color:#ffb454} footer .s-bad{color:var(--bad)}
+  kbd{background:#101216;border:1px solid var(--line);border-radius:3px;padding:0 4px;font:11px ui-monospace,Consolas,monospace;color:var(--text)}
+  #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--dim);text-align:center;padding:30px}
+  #empty b{color:var(--text);font-size:16px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span style="color:var(--dim);font-size:11px">v5</span>
+    <button id="btnOpen" class="primary">Open recording folder…</button>
+    <button id="btnReopen" style="display:none">Reopen last</button>
+    <select id="selDev" title="Audio input"></select>
+    <select id="selCh" title="Which channel of the interface to record"><option value="0">Input 1 (left)</option><option value="1">Input 2 (right)</option><option value="2">Mix both</option></select>
+    <div id="meterwrap" title="Input level"><div id="meter"></div></div>
+    <span id="progress"></span>
+    <select id="selFilter"><option value="all">All lines</option><option value="todo">Not recorded yet</option><option value="done">Recorded</option></select>
+    <input id="txtSearch" type="text" placeholder="Search lines…  ( / )" title="Searches the line name and the spoken text. Press / to jump here, Esc to clear." style="width:190px" autocomplete="off" spellcheck="false">
+    <span class="spacer"></span>
+    <label class="chk" title="Play the original line when you move to it"><input type="checkbox" id="chkAuto" checked> Play original on select</label>
+    <label class="chk" title="Plays the original while you record (use headphones!)"><input type="checkbox" id="chkCue"> Original while recording</label>
+    <label class="chk"><input type="checkbox" id="chkPlayback" checked> Play back after recording</label>
+    <label class="chk" title="Remove silence from the start and end of each new take"><input type="checkbox" id="chkTrim" checked> Auto-trim</label>
+    <label class="chk"><input type="checkbox" id="chkAdv"> Auto-advance</label>
+  </header>
+
+  <div id="listwrap">
+    <div id="list" tabindex="0"><div id="lhdr"><div>#</div><div>Line</div><div>ORIGINAL</div><div>YOURS</div><div></div></div><div id="rows"></div></div>
+    <div id="empty"><b>Navi Recorder</b>
+      <div>Open the <kbd>navi_to_record</kbd> folder. Each line shows the original on the left and your recording on the right.<br>
+      Pick a line, press <kbd>R</kbd> to record, press <kbd>R</kbd> again to stop. It saves automatically.</div>
+      <div id="unsupported" style="color:var(--bad);display:none">This browser can't open folders for editing. Use Google Chrome or Microsoft Edge.</div>
+    </div>
+  </div>
+
+  <div id="detail">
+    <div id="say">
+      <div class="lbl" id="sayLbl">No line selected</div>
+      <div class="big" id="sayText"></div>
+      <div class="stats" id="sayStats"></div>
+    </div>
+    <div id="bigwrap">
+      <canvas id="big"></canvas><canvas id="over"></canvas>
+      <div id="tools">
+        <button id="bRec" class="rec">● Record <kbd>R</kbd></button>
+        <button id="bOrig">▶ Original <kbd>Space</kbd></button>
+        <button id="bMine">▶ Mine <kbd>P</kbd></button>
+        <button id="bAuto">✂ Auto-trim <kbd>A</kbd></button>
+        <button id="bDel">🗑 Delete selection <kbd>Del</kbd></button>
+        <button id="bTrim">✂ Trim to selection <kbd>T</kbd></button>
+        <button id="bUndo">↶ Undo <kbd>Ctrl+Z</kbd></button>
+        <button id="bNext">Next unrecorded <kbd>U</kbd></button>
+        <span class="t">Drag on the bottom lane to highlight · <b>Del</b> removes it · <b>drag the highlight</b> left/right to slide it · T keeps only it</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span id="stMsg">No folder open</span>
+    <span id="stSave"></span>
+    <span class="spacer" style="flex:1"></span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>R</kbd> record/stop · <kbd>Space</kbd> play original · <kbd>P</kbd> play mine · <kbd>A</kbd> auto-trim · <kbd>Del</kbd> delete selection · <kbd>T</kbd> keep selection · <kbd>Ctrl+Z</kbd> undo · <kbd>U</kbd> next unrecorded</span>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ===================================================================
+   WAV tag helpers (RIFF LIST/INFO) + PCM writer
+   =================================================================== */
+const WAV = (() => {
+  const dec = new TextDecoder('utf-8'), enc = new TextEncoder();
+  const INFO_ID = { title:'INAM', artist:'IART', album:'IPRD', genre:'IGNR', date:'ICRD', track:'ITRK', tags:'IKEY', comment:'ICMT' };
+  const ID_INFO = Object.fromEntries(Object.entries(INFO_ID).map(([k, v]) => [v, k]));
+  const fourcc = (u8, o) => String.fromCharCode(u8[o], u8[o+1], u8[o+2], u8[o+3]);
+  function trimNul(u8) { let e = u8.length; while (e > 0 && u8[e-1] === 0) e--; return u8.subarray(0, e); }
+  function parseInfoRaw(u8, start, end) {
+    const m = new Map(); let p = start;
+    while (p + 8 <= end) {
+      const id = fourcc(u8, p), len = new DataView(u8.buffer, u8.byteOffset + p + 4, 4).getUint32(0, true);
+      const b = p + 8, e = Math.min(b + len, end);
+      m.set(id, trimNul(u8.subarray(b, e)).slice()); p = b + len + (len & 1);
+    }
+    return m;
+  }
+  async function readMeta(file) {
+    const size = file.size, WIN = 65536;
+    const headBuf = new Uint8Array(await file.slice(0, Math.min(WIN, size)).arrayBuffer());
+    const get = async (s, e) => { e = Math.min(e, size); if (e <= headBuf.length) return headBuf.subarray(s, e); return new Uint8Array(await file.slice(s, e).arrayBuffer()); };
+    if (size < 12 || fourcc(headBuf, 0) !== 'RIFF' || fourcc(headBuf, 8) !== 'WAVE') throw new Error('not a RIFF/WAVE file');
+    const meta = { rate:0, ch:0, bits:0, byteRate:0, dataBytes:0, info:{} };
+    let pos = 12;
+    while (pos + 8 <= size) {
+      const h = await get(pos, pos + 8), id = fourcc(h, 0);
+      let len = new DataView(h.buffer, h.byteOffset, 8).getUint32(4, true);
+      const body = pos + 8;
+      if (id === 'fmt ') {
+        const f = await get(body, body + Math.min(len, 40)), dv = new DataView(f.buffer, f.byteOffset, f.byteLength);
+        meta.ch = dv.getUint16(2, true); meta.rate = dv.getUint32(4, true); meta.byteRate = dv.getUint32(8, true); meta.bits = dv.getUint16(14, true);
+      } else if (id === 'data') { meta.dataBytes = Math.max(0, Math.min(len, size - body)); }
+      else if (id === 'LIST' && len >= 4 && len < 4194304) {
+        const b = await get(body, body + len);
+        if (fourcc(b, 0) === 'INFO') for (const [rid, bytes] of parseInfoRaw(b, 4, b.length)) if (ID_INFO[rid]) meta.info[ID_INFO[rid]] = dec.decode(bytes);
+      }
+      pos = body + len + (len & 1);
+    }
+    const bps = meta.byteRate || (meta.rate * meta.ch * meta.bits / 8);
+    meta.duration = bps ? meta.dataBytes / bps : 0;
+    return meta;
+  }
+  // Build a mono PCM WAV (16/24-bit) with INFO tags from Float32 samples.
+  function encode(f32, sr, bits, tags) {
+    const bytes = bits / 8, dataLen = f32.length * bytes;
+    const infoParts = [];
+    let infoLen = 4;
+    for (const [k, id] of Object.entries(INFO_ID)) {
+      const v = (tags && tags[k]) ? String(tags[k]) : ''; if (!v) continue;
+      const b = enc.encode(v), l = b.length + 1, sub = new Uint8Array(8 + l + (l & 1));
+      for (let i = 0; i < 4; i++) sub[i] = id.charCodeAt(i);
+      new DataView(sub.buffer).setUint32(4, l, true); sub.set(b, 8); infoParts.push(sub); infoLen += sub.length;
+    }
+    const infoChunk = infoParts.length ? 8 + infoLen : 0;
+    const total = 4 + 8 + 16 + 8 + dataLen + (dataLen & 1) + infoChunk;
+    const out = new Uint8Array(8 + total), dv = new DataView(out.buffer);
+    const w4 = (o, s) => { for (let i = 0; i < 4; i++) out[o + i] = s.charCodeAt(i); };
+    w4(0, 'RIFF'); dv.setUint32(4, total, true); w4(8, 'WAVE'); w4(12, 'fmt '); dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * bytes, true); dv.setUint16(32, bytes, true); dv.setUint16(34, bits, true);
+    w4(36, 'data'); dv.setUint32(40, dataLen, true);
+    let o = 44;
+    for (let i = 0; i < f32.length; i++) {
+      let s = Math.max(-1, Math.min(1, f32[i]));
+      if (bits === 16) { dv.setInt16(o, Math.round(s < 0 ? s * 32768 : s * 32767), true); o += 2; }
+      else { const v = Math.round(s < 0 ? s * 8388608 : s * 8388607); out[o] = v & 255; out[o+1] = (v >> 8) & 255; out[o+2] = (v >> 16) & 255; o += 3; }
+    }
+    if (dataLen & 1) o++;
+    if (infoParts.length) {
+      w4(o, 'LIST'); dv.setUint32(o + 4, infoLen, true); w4(o + 8, 'INFO'); o += 12;
+      for (const p of infoParts) { out.set(p, o); o += p.length; }
+    }
+    return out;
+  }
+  return { readMeta, encode };
+})();
+
+/* ===================================================================
+   Helpers
+   =================================================================== */
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('navirec.'+k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('navirec.'+k, JSON.stringify(v)); } catch {} },
+};
+const idb = {
+  open(){ return new Promise((res, rej) => { const r = indexedDB.open('navirec', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async get(k){ try { const db = await this.open(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch { return null; } },
+  async set(k, v){ try { const db = await this.open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch {} },
+};
+const fmtT = t => (isFinite(t) ? t.toFixed(2) + 's' : '');
+function peaksOf(f32, N) {
+  const len = f32.length; N = Math.max(1, Math.min(N, len || 1));
+  const mins = new Float32Array(N), maxs = new Float32Array(N), step = len / N;
+  for (let i = 0; i < N; i++) {
+    const s = Math.floor(i * step), e = Math.max(s + 1, Math.floor((i + 1) * step));
+    let mn = 1, mx = -1;
+    for (let j = s; j < e && j < len; j++) { const v = f32[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    mins[i] = len ? mn : 0; maxs[i] = len ? mx : 0;
+  }
+  return { mins, maxs };
+}
+function peakAbs(f32) { let p = 0; for (let i = 0; i < f32.length; i++) { const a = Math.abs(f32[i]); if (a > p) p = a; } return p; }
+
+/* ===================================================================
+   State
+   =================================================================== */
+const ROW_H = 66, HDR_H = 26;
+const S = { dir:null, recDir:null, takesDir:null, entries:[], view:[], sel:-1, filter:'all', pending:0, failed:0, saved:0, lastErr:'' };
+const SEL = { a:null, b:null };           // time selection (seconds) on the YOURS lane
+let saveChain = Promise.resolve();
+
+['chkAuto','chkCue','chkPlayback','chkTrim','chkAdv'].forEach(id => { const el = $(id); el.checked = store.get(id, el.checked); el.onchange = () => { store.set(id, el.checked); el.blur(); }; });
+$('selCh').value = store.get('ch', '0');
+$('selCh').onchange = () => { store.set('ch', $('selCh').value); if (MIC.post && MIC.stream) MIC.post({ ch: +$('selCh').value }); $('selCh').blur(); };
+$('txtSearch').oninput = () => applyView();
+$('selFilter').onchange = () => { S.filter = $('selFilter').value; applyView(); $('selFilter').blur(); };
+
+/* ===================================================================
+   Audio context, playback
+   =================================================================== */
+const A = { ctx:null, gain:null };
+function ctx() {
+  if (!A.ctx) { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate:48000, latencyHint:'interactive' }); A.gain = A.ctx.createGain(); A.gain.connect(A.ctx.destination); }
+  if (A.ctx.state === 'suspended') A.ctx.resume();
+  return A.ctx;
+}
+const PL = { src:null, which:null, entry:null, offset:0, startedAt:0, raf:0, playing:false };
+function stopPlay() {
+  if (PL.src) { PL.src.onended = null; try { PL.src.stop(); } catch {} try { PL.src.disconnect(); } catch {} PL.src = null; }
+  PL.playing = false; drawOver(); paintBtns();
+}
+function bufferFor(e, which) {
+  if (which === 'orig') return e.bufO || null;
+  if (!e.rec) return null;
+  const c = ctx(), b = c.createBuffer(1, Math.max(1, e.rec.samples.length), e.rec.sr); b.copyToChannel(e.rec.samples, 0); return b;
+}
+async function play(which, from = 0) {
+  const e = S.view[S.sel]; if (!e) return;
+  stopPlay();
+  if (which === 'orig' && !e.bufO) await loadOriginal(e);
+  if (which === 'rec' && e.rec && !e.rec.samples) await loadRecording(e);
+  const buf = bufferFor(e, which); if (!buf) return;
+  if (S.view[S.sel] !== e) return;
+  const c = ctx(), src = c.createBufferSource(); src.buffer = buf; src.connect(A.gain);
+  src.onended = () => { if (PL.src === src) { PL.src = null; PL.playing = false; PL.offset = 0; drawOver(); paintBtns(); } };
+  src.start(0, from);
+  Object.assign(PL, { src, which, entry:e, offset:from, startedAt:c.currentTime, playing:true });
+  cancelAnimationFrame(PL.raf); const f = () => { drawOver(); if (PL.playing) PL.raf = requestAnimationFrame(f); }; PL.raf = requestAnimationFrame(f);
+  paintBtns();
+}
+function playPos() { return PL.playing ? PL.offset + (A.ctx.currentTime - PL.startedAt) : null; }
+
+/* ===================================================================
+   Loading audio (originals + existing recordings)
+   =================================================================== */
+const loadQ = []; let loadBusy = 0;
+function enqueue(fn) { return new Promise((res, rej) => { loadQ.push({ fn, res, rej }); pump(); }); }
+function pump() {
+  while (loadBusy < 2 && loadQ.length) {
+    const j = loadQ.shift(); loadBusy++;
+    j.fn().then(j.res, j.rej).finally(() => { loadBusy--; pump(); });
+  }
+}
+async function decodeHandle(h) { const f = await h.getFile(); return await ctx().decodeAudioData(await f.arrayBuffer()); }
+function loadOriginal(e) {
+  if (e.bufO) return Promise.resolve();
+  if (!e._lo) e._lo = enqueue(async () => {
+    const b = await decodeHandle(e.handle); e.bufO = b; e.durO = b.duration; e.peaksO = peaksOf(b.getChannelData(0), 300);
+  }).then(() => { repaintEntry(e); }).catch(err => { e.errO = String(err); });
+  return e._lo;
+}
+function loadRecording(e) {
+  if (!e.rec || e.rec.samples) return Promise.resolve();
+  if (!e._lr) e._lr = enqueue(async () => {
+    const b = await decodeHandle(e.rec.handle);
+    e.rec.samples = b.getChannelData(0).slice(); e.rec.sr = b.sampleRate; e.rec.dur = b.duration; e.rec.peaks = peaksOf(e.rec.samples, 300); e.rec.hist = [];
+  }).then(() => { repaintEntry(e); }).catch(err => { e.errR = String(err); });
+  return e._lr;
+}
+
+/* ===================================================================
+   List (virtualised rows with two mini waveforms)
+   =================================================================== */
+const listEl = $('list'), rowsEl = $('rows'), rowEls = new Map();
+function status(e) {
+  if (!e.rec) return { cls:'b-none', t:'not recorded' };
+  const o = e.seconds, r = e.rec.dur; if (r == null) return { cls:'b-none', t:'…' };
+  const d = r - o, tol = Math.max(0.15, o * 0.10);
+  if (e.rec.clipped) return { cls:'b-clip', t:'CLIPPED' };
+  if (Math.abs(d) <= tol) return { cls:'b-ok', t:'length ok' };
+  return d > 0 ? { cls:'b-long', t:'+' + d.toFixed(2) + 's long' } : { cls:'b-short', t:d.toFixed(2) + 's short' };
+}
+function drawMini(cv, peaks, dur, color, maxDur) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  const w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d'); g.clearRect(0, 0, w, h);
+  if (!peaks) return;
+  const mid = h / 2, amp = h / 2 - 2;
+  g.strokeStyle = '#2b3039'; g.beginPath(); g.moveTo(0, mid + .5); g.lineTo(w, mid + .5); g.stroke();
+  let pk = 0.02; for (let i = 0; i < peaks.mins.length; i++) pk = Math.max(pk, -peaks.mins[i], peaks.maxs[i]);
+  const gain = 1 / pk, N = peaks.mins.length, usedW = Math.max(1, Math.round(w * (dur / maxDur)));
+  g.fillStyle = color;
+  for (let x = 0; x < usedW; x++) {
+    const a = Math.floor(x * N / usedW), b = Math.max(a + 1, Math.floor((x + 1) * N / usedW));
+    let mn = 1, mx = -1; for (let k = a; k < b && k < N; k++) { if (peaks.mins[k] < mn) mn = peaks.mins[k]; if (peaks.maxs[k] > mx) mx = peaks.maxs[k]; }
+    g.fillRect(x, mid - mx * gain * amp, 1, Math.max(1, (mx - mn) * gain * amp));
+  }
+}
+function makeRow(i) {
+  const e = S.view[i], r = document.createElement('div');
+  r.className = 'row'; r.style.top = (i * ROW_H) + 'px'; r.dataset.i = i;
+  r.innerHTML = `<div class="idx"></div><div class="info"><div class="nm"></div><div class="tx"></div></div>
+    <div class="cell o"><canvas></canvas><div class="meta"><span class="od"></span><span></span></div></div>
+    <div class="cell m"><canvas></canvas><div class="meta"><span class="md"></span><span class="badge"></span></div></div>
+    <div class="acts"><button data-a="o" title="Play original">▶</button><button data-a="r" title="Record / stop" class="rec">●</button><button data-a="m" title="Play mine">▶</button></div>`;
+  paintRow(r, i); return r;
+}
+function paintRow(r, i) {
+  const e = S.view[i]; if (!e) return;
+  r.classList.toggle('sel', i === S.sel);
+  r.querySelector('.idx').textContent = e.n;
+  r.querySelector('.nm').textContent = e.line + (e.type === 'gameplay' ? '  (gameplay)' : '');
+  r.querySelector('.tx').textContent = e.text; r.querySelector('.tx').title = e.text;
+  const maxDur = Math.max(e.seconds, e.rec && e.rec.dur || 0, 0.1);
+  r.querySelector('.od').textContent = fmtT(e.seconds);
+  drawMini(r.querySelector('.cell.o canvas'), e.peaksO, e.durO || e.seconds, '#4cc2ff', maxDur);
+  const st = status(e), bd = r.querySelector('.badge'); bd.className = 'badge ' + st.cls; bd.textContent = st.t;
+  r.querySelector('.md').textContent = e.rec && e.rec.dur != null ? fmtT(e.rec.dur) : '';
+  drawMini(r.querySelector('.cell.m canvas'), e.rec && e.rec.peaks, e.rec && e.rec.dur || 0.01, '#ffb454', maxDur);
+  const rb = r.querySelector('.acts .rec'); rb.classList.toggle('on', REC.on && REC.entry === e);
+  if (!e.peaksO) loadOriginal(e);
+  if (e.rec && !e.rec.peaks) loadRecording(e);
+}
+function repaintEntry(e) { const i = S.view.indexOf(e); const r = rowEls.get(i); if (r) paintRow(r, i); if (S.view[S.sel] === e) { updateSay(); drawBig(); } updateProgress(); }
+function renderWindow() {
+  const top = listEl.scrollTop, h = listEl.clientHeight;
+  const first = Math.max(0, Math.floor((top - HDR_H) / ROW_H) - 3), last = Math.min(S.view.length - 1, Math.ceil((top + h) / ROW_H) + 3);
+  for (const [i, el] of rowEls) if (i < first || i > last) { el.remove(); rowEls.delete(i); }
+  for (let i = first; i <= last; i++) if (!rowEls.has(i)) { const el = makeRow(i); rowsEl.appendChild(el); rowEls.set(i, el); }
+}
+function resetRows() { rowsEl.textContent = ''; rowEls.clear(); rowsEl.style.height = (S.view.length * ROW_H) + 'px'; renderWindow(); }
+listEl.addEventListener('scroll', renderWindow, { passive:true });
+new ResizeObserver(renderWindow).observe(listEl);
+function ensureVisible(i) {
+  const top = i * ROW_H + HDR_H, bot = top + ROW_H, vt = listEl.scrollTop + HDR_H, vb = listEl.scrollTop + listEl.clientHeight;
+  if (top < vt) listEl.scrollTop = top - HDR_H; else if (bot > vb) listEl.scrollTop = bot - listEl.clientHeight;
+}
+function applyView() {
+  const keep = S.view[S.sel] || null;
+  const terms = ($('txtSearch').value || '').toLowerCase().split(/\s+/).filter(Boolean);
+  S.view = S.entries.filter(e => (S.filter === 'all' || (S.filter === 'todo' ? !e.rec : !!e.rec)) &&
+    (!terms.length || terms.every(t => (e.line + ' ' + e.text + ' ' + e.group + ' ' + e.type).toLowerCase().includes(t))));
+  S.sel = keep ? S.view.indexOf(keep) : -1;
+  resetRows(); updateProgress();
+}
+function updateProgress() {
+  const n = S.entries.length, d = S.entries.filter(e => e.rec).length;
+  $('progress').innerHTML = S.dir ? `<b>${d}</b> / ${n} recorded` : '';
+  $('stMsg').textContent = S.dir ? `${S.view.length} lines shown` : 'No folder open';
+}
+function updateStatusSave() {
+  const el = $('stSave');
+  if (S.pending > 0) { el.className = 's-warn'; el.textContent = 'Saving…'; }
+  else if (S.failed > 0) { el.className = 's-bad'; el.textContent = 'Save failed: ' + S.lastErr; }
+  else if (S.saved > 0) { el.className = 's-ok'; el.textContent = 'All takes saved (' + S.saved + ')'; }
+  else { el.className = ''; el.textContent = ''; }
+}
+
+/* ===================================================================
+   Selection
+   =================================================================== */
+let selTimer = 0, lastSelAt = 0;
+function selectIndex(i, opts = {}) {
+  if (!S.view.length) return;
+  i = Math.max(0, Math.min(S.view.length - 1, i));
+  if (REC.on) return;                                  // don't change line while recording
+  const old = S.sel; S.sel = i;
+  const ro = rowEls.get(old); if (ro && old !== i) paintRow(ro, old);
+  const rn = rowEls.get(i); if (rn) paintRow(rn, i);
+  ensureVisible(i); stopPlay(); SEL.a = SEL.b = null;
+  const e = S.view[i]; updateSay(); drawBig();
+  loadOriginal(e).then(() => { if (S.view[S.sel] === e) { drawBig(); updateSay(); } });
+  if (e.rec) loadRecording(e).then(() => { if (S.view[S.sel] === e) { drawBig(); updateSay(); } });
+  const now = performance.now(), fast = now - lastSelAt < 140; lastSelAt = now;
+  clearTimeout(selTimer);
+  if ($('chkAuto').checked && opts.play !== false) { const go = () => { if (S.view[S.sel] === e) play('orig'); }; if (fast) selTimer = setTimeout(go, 60); else go(); }
+}
+
+/* ===================================================================
+   Detail panel + big waveform
+   =================================================================== */
+function updateSay() {
+  const e = S.view[S.sel];
+  if (!e) { $('sayLbl').textContent = 'No line selected'; $('sayText').textContent = ''; $('sayStats').textContent = ''; return; }
+  $('sayLbl').textContent = (e.type === 'cutscene' ? 'Cutscene · ' : 'Gameplay · ') + e.group + ' · ' + e.line;
+  $('sayText').textContent = e.text;
+  const st = status(e);
+  const rd = e.rec && e.rec.dur != null ? fmtT(e.rec.dur) : '—';
+  const diff = e.rec && e.rec.dur != null ? ((e.rec.dur - e.seconds >= 0 ? '+' : '') + (e.rec.dur - e.seconds).toFixed(2) + 's') : '';
+  $('sayStats').innerHTML = `<span>Original</span><b>${fmtT(e.seconds)}</b><span>Yours</span><b>${rd} ${diff}</b><span>Status</span><b>${st.t}</b>` + (e.rec && e.rec.peak != null ? `<span>Peak</span><b>${(20 * Math.log10(Math.max(1e-6, e.rec.peak))).toFixed(1)} dBFS</b>` : '');
+}
+const cBig = $('big'), cOver = $('over');
+function sizeC(c) { const dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect(); const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return dpr; }
+function niceStep(t) { for (const x of [0.05,0.1,0.2,0.25,0.5,1,2,5,10,20]) if (t / x <= 12) return x; return 30; }
+function axisDur() { const e = S.view[S.sel]; if (!e) return 1; return Math.max(e.seconds, e.rec && e.rec.dur || 0, REC.on ? REC.len / 48000 : 0, 0.3) * 1.04; }
+function drawLane(g, f32, x0, y0, W, h, T, color, dpr) {
+  const mid = y0 + h / 2, amp = h / 2 - 4 * dpr;
+  g.strokeStyle = '#2b3039'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, Math.round(mid) + .5); g.lineTo(W, Math.round(mid) + .5); g.stroke();
+  if (!f32 || !f32.length) return;
+  const sr = f32.sr || 48000, spp = (T * sr) / W;  // samples per pixel
+  g.fillStyle = color;
+  const usedW = Math.min(W, Math.ceil(f32.length / spp));
+  for (let x = 0; x < usedW; x++) {
+    const a = Math.floor(x * spp), b = Math.min(f32.length, Math.max(a + 1, Math.floor((x + 1) * spp)));
+    let mn = 1, mx = -1; for (let j = a; j < b; j++) { const v = f32[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    if (mx < mn) continue;
+    g.fillRect(x, mid - mx * amp, 1, Math.max(1, (mx - mn) * amp));
+  }
+}
+function drawBig() {
+  const dpr = sizeC(cBig), g = cBig.getContext('2d'), W = cBig.width, H = cBig.height;
+  g.clearRect(0, 0, W, H);
+  const e = S.view[S.sel]; sizeC(cOver);
+  if (!e) { drawOver(); return; }
+  const T = axisDur(), RUL = Math.round(18 * dpr), laneH = (H - RUL) / 2;
+  g.font = Math.round(10 * dpr) + 'px Segoe UI, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#9aa3b2'; g.strokeStyle = '#2b3039';
+  const step = niceStep(T);
+  for (let t = 0; t <= T; t += step) { const x = Math.round(t / T * (W - 1)) + .5; g.beginPath(); g.moveTo(x, RUL - 4 * dpr); g.lineTo(x, H); g.stroke(); g.fillText(t.toFixed(step < 1 ? 2 : 0) + 's', x + 3 * dpr, 3 * dpr); }
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, RUL + laneH, W, laneH);
+  const o = e.bufO ? e.bufO.getChannelData(0) : null; if (o) o.sr = e.bufO.sampleRate;
+  drawLane(g, o, 0, RUL, W, laneH, T, '#4cc2ff', dpr);
+  drawLane(g, e.rec && e.rec.samples, 0, RUL + laneH, W, laneH, T, '#ffb454', dpr);
+  if (REC.on && REC.entry === e) { const live = REC.preview(); if (live) drawLane(g, live, 0, RUL + laneH, W, laneH, T, '#ff6b6b', dpr); }
+  // original-length marker across both lanes
+  const xo = Math.round(e.seconds / T * (W - 1)) + .5;
+  g.setLineDash([6 * dpr, 4 * dpr]); g.strokeStyle = 'rgba(76,194,255,0.7)'; g.beginPath(); g.moveTo(xo, RUL); g.lineTo(xo, H); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#4cc2ff'; g.fillText('ORIGINAL ' + fmtT(e.seconds), 6 * dpr, RUL + 4 * dpr);
+  g.fillStyle = '#ffb454'; g.fillText('YOURS' + (e.rec && e.rec.dur != null ? ' ' + fmtT(e.rec.dur) : ' (not recorded)'), 6 * dpr, RUL + laneH + 4 * dpr);
+  drawOver();
+}
+function drawOver() {
+  const dpr = sizeC(cOver), g = cOver.getContext('2d'), W = cOver.width, H = cOver.height;
+  g.clearRect(0, 0, W, H);
+  const e = S.view[S.sel]; if (!e) return;
+  const T = axisDur(), RUL = Math.round(18 * dpr), laneH = (H - RUL) / 2;
+  if (SEL.a != null && SEL.b != null && e.rec) {
+    const x1 = SEL.a / T * W, x2 = SEL.b / T * W;
+    g.fillStyle = 'rgba(255,180,84,0.22)'; g.fillRect(Math.min(x1, x2), RUL + laneH, Math.abs(x2 - x1), laneH);
+    g.fillStyle = '#ffb454'; g.font = Math.round(11 * dpr) + 'px Segoe UI, sans-serif'; g.fillText(Math.abs(SEL.b - SEL.a).toFixed(2) + 's', Math.min(x1, x2) + 4 * dpr, RUL + laneH + 18 * dpr);
+    g.strokeStyle = '#ffb454'; g.lineWidth = Math.max(1, dpr); g.beginPath(); g.moveTo(x1 + .5, RUL + laneH); g.lineTo(x1 + .5, H); g.moveTo(x2 + .5, RUL + laneH); g.lineTo(x2 + .5, H); g.stroke();
+  }
+  if (MOVE.d && SEL.a != null && e.rec) {
+    const d = Math.max(MOVE.d, -SEL.a), x1 = (SEL.a + d) / T * W, x2 = (SEL.b + d) / T * W;
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x1, RUL + laneH, x2 - x1, laneH); g.strokeStyle = '#fff'; g.setLineDash([4 * dpr, 3 * dpr]); g.strokeRect(x1 + .5, RUL + laneH + .5, x2 - x1, laneH - 1); g.setLineDash([]);
+    g.fillStyle = '#fff'; g.font = Math.round(11 * dpr) + 'px Segoe UI, sans-serif'; g.fillText((MOVE.d >= 0 ? '+' : '') + d.toFixed(2) + 's', x1 + 4 * dpr, RUL + laneH + 4 * dpr);
+  }
+  const p = playPos();
+  if (p != null && PL.entry === e) {
+    const x = Math.round(p / T * (W - 1)) + .5, y0 = PL.which === 'orig' ? RUL : RUL + laneH;
+    g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, dpr); g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + laneH); g.stroke();
+  }
+  if (REC.on && REC.entry === e) {
+    const x = Math.round((REC.len / 48000) / T * (W - 1)) + .5;
+    g.strokeStyle = '#ff4d4d'; g.lineWidth = Math.max(1, dpr); g.beginPath(); g.moveTo(x, RUL + laneH); g.lineTo(x, H); g.stroke();
+  }
+}
+new ResizeObserver(() => { drawBig(); }).observe($('bigwrap'));
+// drag-select on the YOURS lane; click on ORIGINAL lane plays from there
+let drag = null;
+function evT(ev) { const r = cOver.getBoundingClientRect(); return Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * axisDur(); }
+cOver.addEventListener('mousedown', ev => {
+  const e = S.view[S.sel]; if (!e || REC.on) return;
+  ctx();
+  const r = cOver.getBoundingClientRect(), lane = (ev.clientY - r.top) / (r.height) < 0.5 ? 'orig' : 'rec', t = evT(ev);
+  if (lane === 'orig') { play('orig', Math.min(t, Math.max(0, e.seconds - 0.01))); return; }
+  if (!e.rec) return;
+  if (SEL.a != null && SEL.b != null && t >= SEL.a && t <= SEL.b) { drag = { mode:'move', t0:t, delta:0, moved:false }; return; }   // drag the highlighted bit
+  drag = { mode:'select', t0:t, moved:false }; SEL.a = SEL.b = null;
+});
+window.addEventListener('mousemove', ev => {
+  if (!drag) return; const t = evT(ev);
+  if (Math.abs(t - drag.t0) > 0.01) drag.moved = true;
+  if (drag.mode === 'move') { if (drag.moved) { drag.delta = t - drag.t0; MOVE.d = drag.delta; drawOver(); } return; }
+  if (drag.moved) { SEL.a = Math.min(drag.t0, t); SEL.b = Math.max(drag.t0, t); drawOver(); }
+});
+window.addEventListener('mouseup', ev => {
+  if (!drag) return; const d = drag; drag = null; MOVE.d = 0;
+  if (d.mode === 'move') { if (d.moved) moveSel(d.delta); drawOver(); return; }
+  if (!d.moved) { SEL.a = SEL.b = null; const e = S.view[S.sel]; if (e && e.rec) play('rec', Math.min(d.t0, Math.max(0, e.rec.dur - 0.01))); }
+  drawOver();
+});
+const MOVE = { d:0 };
+// Slide the highlighted bit in time. Right: opens a gap of silence before it. Left: removes audio right before it
+// (so drag it into a pause). Everything after follows, so the rest of the take keeps its timing relative to the bit.
+function moveSel(delta) {
+  const e = S.view[S.sel]; if (!e || !e.rec || !e.rec.samples || SEL.a == null) return;
+  const sr = e.rec.sr, src = e.rec.samples, a = Math.round(SEL.a * sr), b = Math.round(SEL.b * sr);
+  let out, shift;
+  if (delta >= 0) {
+    const n = Math.round(delta * sr); if (n < 8) return;
+    out = new Float32Array(src.length + n); out.set(src.subarray(0, a), 0); out.set(src.subarray(a), a + n); shift = n;
+  } else {
+    const n = Math.min(Math.round(-delta * sr), a); if (n < 8) return;
+    out = new Float32Array(src.length - n); out.set(src.subarray(0, a - n), 0); out.set(src.subarray(a), a - n); shift = -n;
+    const f = Math.min(Math.round(sr * 0.004), a - n); for (let i = 0; i < f; i++) { const g = i / f; out[a - n - 1 - i] *= (1 - (1 - g)); }
+  }
+  stopPlay();
+  e.rec.hist.push(src); if (e.rec.hist.length > 20) e.rec.hist.shift();
+  setRec(e, out, sr); SEL.a = (a + shift) / sr; SEL.b = (b + shift) / sr;
+  queueSave(e); repaintEntry(e); drawBig();
+  $('stMsg').textContent = (shift >= 0 ? 'Added ' : 'Removed ') + (Math.abs(shift) / sr).toFixed(2) + 's before the selection';
+}
+
+/* ===================================================================
+   Microphone / recording
+   =================================================================== */
+const MIC = { stream:null, node:null, src:null, devId:store.get('dev', ''), peak:0 };
+const REC = { on:false, entry:null, chunks:[], len:0, doneRes:null, preview(){ if (!this.chunks.length) return null; const a = new Float32Array(this.len); let o = 0; for (const c of this.chunks) { a.set(c, o); o += c.length; } a.sr = 48000; return a; } };
+const WORKLET = `class Rec extends AudioWorkletProcessor{
+  constructor(){super();this.on=false;this.ch=0;this.n=0;this.pk=0;
+    this.port.onmessage=e=>{const d=e.data;if('ch' in d)this.ch=d.ch;if('on' in d){const was=this.on;this.on=d.on;if(was&&!d.on)this.port.postMessage({done:true});}};}
+  process(inputs){const inp=inputs[0];if(!inp||!inp.length)return true;
+    const L=inp[0].length;let out=new Float32Array(L);
+    if(this.ch===2&&inp.length>1){for(let i=0;i<L;i++)out[i]=(inp[0][i]+inp[1][i])*0.5;}
+    else{const c=inp[Math.min(this.ch,inp.length-1)];out.set(c);}
+    let p=0;for(let i=0;i<L;i++){const a=Math.abs(out[i]);if(a>p)p=a;}
+    if(p>this.pk)this.pk=p;
+    if(++this.n%4===0){this.port.postMessage({peak:this.pk});this.pk=0;}
+    if(this.on)this.port.postMessage({chunk:out},[out.buffer]);
+    return true;}}
+registerProcessor('rec-proc',Rec);`;
+async function listDevices() {
+  const sel = $('selDev'), devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  sel.textContent = '';
+  for (const d of devs) { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microphone'; sel.appendChild(o); }
+  if (!devs.length) { const o = document.createElement('option'); o.textContent = 'No input found'; sel.appendChild(o); }
+  if (MIC.devId && devs.some(d => d.deviceId === MIC.devId)) sel.value = MIC.devId;
+  else { const s = devs.find(d => /scarlett|focusrite/i.test(d.label)); if (s) { sel.value = s.deviceId; } }
+  return devs;
+}
+$('selDev').onchange = async () => { MIC.devId = $('selDev').value; store.set('dev', MIC.devId); closeMic(); await openMic(); $('selDev').blur(); };
+function closeMic() { if (MIC.stream) { MIC.stream.getTracks().forEach(t => t.stop()); } if (MIC.src) { try { MIC.src.disconnect(); } catch {} } if (MIC.node) { try { MIC.node.disconnect(); } catch {} } MIC.stream = MIC.src = MIC.node = null; }
+async function openMic() {
+  if (MIC.stream) return true;
+  const c = ctx();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: MIC.devId ? { exact: MIC.devId } : undefined, channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const devs = await listDevices();
+    const tr = stream.getAudioTracks()[0], did = tr.getSettings().deviceId;
+    const sc = devs.find(d => /scarlett|focusrite/i.test(d.label));
+    if (sc && !store.get('dev', '') && did !== sc.deviceId && !MIC.retried) { MIC.retried = true; stream.getTracks().forEach(t => t.stop()); MIC.devId = sc.deviceId; return await openMic(); }
+    if (did) { MIC.devId = did; $('selDev').value = did; }
+    const src = c.createMediaStreamSource(stream);
+    const onMsg = d => {
+      if (d.peak != null) { MIC.peak = Math.max(d.peak, MIC.peak * 0.85); $('meter').style.width = Math.min(100, Math.pow(MIC.peak, 0.5) * 100) + '%'; }
+      if (d.chunk && REC.on) { REC.chunks.push(d.chunk); REC.len += d.chunk.length; }
+      if (d.done && REC.doneRes) { const r = REC.doneRes; REC.doneRes = null; r(); }
+    };
+    let node = null;
+    try {
+      // AudioWorklet via a data: URL (blob: URLs are refused for pages opened from a file)
+      if (!c.audioWorklet) throw new Error('no AudioWorklet');
+      if (!MIC.loaded) { await c.audioWorklet.addModule('data:application/javascript;base64,' + btoa(WORKLET)); MIC.loaded = true; }
+      node = new AudioWorkletNode(c, 'rec-proc', { numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit' });
+      node.port.onmessage = ev => onMsg(ev.data);
+      src.connect(node);
+      MIC.post = m => node.port.postMessage(m);
+      MIC.mode = 'worklet';
+    } catch (werr) {
+      // Fallback: ScriptProcessor (older API, still works everywhere in Chrome/Edge)
+      let on = false, chn = +$('selCh').value, n = 0, pk = 0;
+      node = c.createScriptProcessor(2048, 2, 1);
+      node.onaudioprocess = e => {
+        const inb = e.inputBuffer, L = inb.length, out = new Float32Array(L);
+        if (chn === 2 && inb.numberOfChannels > 1) { const a = inb.getChannelData(0), b = inb.getChannelData(1); for (let i = 0; i < L; i++) out[i] = (a[i] + b[i]) * 0.5; }
+        else out.set(inb.getChannelData(Math.min(chn, inb.numberOfChannels - 1)));
+        let p = 0; for (let i = 0; i < L; i++) { const a = Math.abs(out[i]); if (a > p) p = a; }
+        if (p > pk) pk = p; if (++n % 2 === 0) { onMsg({ peak: pk }); pk = 0; }
+        if (on) onMsg({ chunk: out });
+      };
+      src.connect(node); node.connect(c.destination);
+      MIC.post = m => { if ('ch' in m) chn = m.ch; if ('on' in m) { const was = on; on = m.on; if (was && !m.on) setTimeout(() => onMsg({ done: true }), 0); } };
+      MIC.mode = 'scriptprocessor';
+    }
+    MIC.post({ ch: +$('selCh').value });
+    MIC.stream = stream; MIC.src = src; MIC.node = node;
+    return true;
+  } catch (err) {
+    $('stMsg').textContent = 'Microphone error: ' + (err && err.message || err);
+    return false;
+  }
+}
+async function startRecording() {
+  const e = S.view[S.sel]; if (!e || REC.on) return;
+  stopPlay();
+  if (!(await openMic())) return;
+  if (!e.bufO) await loadOriginal(e);
+  REC.entry = e; REC.chunks = []; REC.len = 0; REC.on = true;
+  MIC.post({ on: true });
+  if ($('chkCue').checked) play('orig');
+  paintBtns(); const r = rowEls.get(S.sel); if (r) paintRow(r, S.sel);
+  const tick = () => { if (!REC.on) return; drawBig(); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+}
+async function stopRecording() {
+  if (!REC.on) return;
+  const e = REC.entry;
+  await new Promise(res => { REC.doneRes = res; MIC.post({ on: false }); setTimeout(res, 400); });
+  REC.on = false; stopPlay();
+  const samples = REC.preview(); REC.chunks = []; REC.len = 0;
+  paintBtns();
+  if (!samples || samples.length < 480) { drawBig(); const r = rowEls.get(S.view.indexOf(e)); if (r) paintRow(r, S.view.indexOf(e)); return; }
+  await processTake(e, samples, 48000);
+  if ($('chkAdv').checked) { const i = S.view.indexOf(e); if (S.view[i + 1]) selectIndex(i + 1); }
+}
+function toggleRecord() { if (REC.on) stopRecording(); else startRecording(); }
+
+/* ---------- editing a take ---------- */
+function autoTrim(f32, sr, pad = 0.05) {
+  // Adaptive: measure the room-noise floor from the quietest windows, then keep everything
+  // from the first to the last window that rises clearly above it (and above -30 dB of the take's peak).
+  const win = Math.max(1, Math.round(sr * 0.005)), pk = [];
+  for (let i = 0; i < f32.length; i += win) { let p = 0; const e = Math.min(f32.length, i + win); for (let j = i; j < e; j++) { const a = Math.abs(f32[j]); if (a > p) p = a; } pk.push(p); }
+  if (pk.length < 4) return f32;
+  const sorted = pk.slice().sort((x, y) => x - y), floor = sorted[Math.floor(sorted.length * 0.15)], top = sorted[sorted.length - 1];
+  const thr = Math.max(floor * 3, top * 0.03, 0.001);
+  let first = -1, last = -1;
+  for (let k = 0; k < pk.length; k++) if (pk[k] >= thr) { if (first < 0) first = k; last = k; }
+  if (first < 0) return f32;
+  // require ~30 ms of sustained signal so a click or breath doesn't count as the start/end
+  const need = Math.max(1, Math.round(0.03 / (win / sr)));
+  let f2 = first; for (let k = first; k < pk.length; k++) { let c = 0; for (let m = k; m < Math.min(pk.length, k + need); m++) if (pk[m] >= thr) c++; if (c >= Math.ceil(need * 0.6)) { f2 = k; break; } }
+  let l2 = last; for (let k = last; k >= 0; k--) { let c = 0; for (let m = k; m > Math.max(-1, k - need); m--) if (pk[m] >= thr) c++; if (c >= Math.ceil(need * 0.6)) { l2 = k; break; } }
+  const s0 = Math.max(0, f2 * win - Math.round(pad * sr)), e0 = Math.min(f32.length, (l2 + 1) * win + Math.round(pad * sr));
+  return fade(f32.slice(s0, e0), sr);
+}
+function fade(f32, sr, ms = 3) { const n = Math.min(Math.round(sr * ms / 1000), f32.length >> 1); for (let i = 0; i < n; i++) { const g = i / n; f32[i] *= g; f32[f32.length - 1 - i] *= g; } return f32; }
+function setRec(e, samples, sr, handle) {
+  const pk = peakAbs(samples);
+  e.rec = Object.assign(e.rec || { hist: [] }, { samples, sr, dur: samples.length / sr, peaks: peaksOf(samples, 300), peak: pk, clipped: pk >= 0.995 });
+  if (handle) e.rec.handle = handle;
+}
+async function processTake(e, raw, sr) {
+  saveTake(e, raw, sr);                                   // untouched raw take → recorded/_takes/
+  let s = raw; if ($('chkTrim').checked) s = autoTrim(raw, sr);
+  if (e.rec && e.rec.samples) { e.rec.hist = e.rec.hist || []; e.rec.hist.push(e.rec.samples); if (e.rec.hist.length > 10) e.rec.hist.shift(); }
+  setRec(e, s, sr);
+  if (s !== raw) e.rec.hist.push(raw);             // Undo restores the untrimmed take
+  queueSave(e);
+  repaintEntry(e); drawBig();
+  if ($('chkPlayback').checked && S.view[S.sel] === e) play('rec');
+}
+function trimTo(e, a, b) {
+  if (!e.rec || !e.rec.samples) return;
+  const sr = e.rec.sr, s = Math.max(0, Math.round(a * sr)), t = Math.min(e.rec.samples.length, Math.round(b * sr));
+  if (t - s < 480) return;
+  e.rec.hist.push(e.rec.samples); if (e.rec.hist.length > 10) e.rec.hist.shift();
+  setRec(e, fade(e.rec.samples.slice(s, t), sr), sr); SEL.a = SEL.b = null;
+  queueSave(e); repaintEntry(e); drawBig();
+}
+function deleteSel() {
+  const e = S.view[S.sel]; if (!e || !e.rec || !e.rec.samples || SEL.a == null || SEL.b == null) return;
+  const sr = e.rec.sr, src = e.rec.samples, a = Math.max(0, Math.round(SEL.a * sr)), b = Math.min(src.length, Math.round(SEL.b * sr));
+  if (b - a < 8) return;
+  stopPlay();
+  const out = new Float32Array(src.length - (b - a)); out.set(src.subarray(0, a), 0); out.set(src.subarray(b), a);
+  const n = Math.min(Math.round(sr * 0.004), a, src.length - b);          // 4 ms fade either side of the join, avoids clicks
+  for (let i = 0; i < n; i++) { const g = 1 - i / n; out[a - 1 - i] *= g; out[a + i] *= (1 - g); }
+  e.rec.hist.push(src); if (e.rec.hist.length > 20) e.rec.hist.shift();
+  const keep = a / sr; setRec(e, out, sr); SEL.a = SEL.b = null;
+  queueSave(e); repaintEntry(e); drawBig(); $('stMsg').textContent = 'Deleted ' + ((b - a) / sr).toFixed(2) + 's';
+}
+function doAutoTrim() { const e = S.view[S.sel]; if (!e || !e.rec || !e.rec.samples) return; const t = autoTrim(e.rec.samples, e.rec.sr); if (t.length === e.rec.samples.length) { $('stMsg').textContent = 'Auto-trim found nothing to cut — drag to select and press Delete instead'; return; } e.rec.hist.push(e.rec.samples); setRec(e, t, e.rec.sr); queueSave(e); repaintEntry(e); drawBig(); }
+function doTrimSel() { const e = S.view[S.sel]; if (e && SEL.a != null && SEL.b != null && SEL.b - SEL.a > 0.02) trimTo(e, SEL.a, SEL.b); }
+function undo() { const e = S.view[S.sel]; if (!e || !e.rec || !e.rec.hist || !e.rec.hist.length) return; stopPlay(); setRec(e, e.rec.hist.pop(), e.rec.sr); SEL.a = SEL.b = null; queueSave(e); repaintEntry(e); drawBig(); }
+function nextUnrecorded() { const n = S.view.length; for (let k = 1; k <= n; k++) { const i = (S.sel + k) % n; if (!S.view[i].rec) { selectIndex(i); return; } } $('stMsg').textContent = 'Every line has a recording 🎉'; }
+
+/* ---------- saving ---------- */
+function stamp() { const d = new Date(), p = (x, n = 2) => String(x).padStart(n, '0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+function tagsFor(e) { return { artist:'Navi', title:e.line, comment:e.text }; }
+async function writeTo(dir, name, bytes) { const fh = await dir.getFileHandle(name, { create:true }); const w = await fh.createWritable(); await w.write(bytes); await w.close(); return fh; }
+function saveTake(e, raw, sr) {
+  S.pending++; updateStatusSave();
+  saveChain = saveChain.then(async () => {
+    try { if (!S.takesDir) S.takesDir = await S.recDir.getDirectoryHandle('_takes', { create:true }); await writeTo(S.takesDir, e.file.replace(/\.wav$/i, '') + '__take_' + stamp() + '-' + String(Date.now() % 1000).padStart(3, '0') + '.wav', WAV.encode(raw, sr, 24, tagsFor(e))); }
+    catch (err) { S.failed++; S.lastErr = String(err && err.message || err); }
+    finally { S.pending--; updateStatusSave(); }
+  });
+}
+function queueSave(e) {
+  if (e._q) return; e._q = true; S.pending++; updateStatusSave();
+  saveChain = saveChain.then(async () => {
+    e._q = false;
+    try {
+      const fh = await writeTo(S.recDir, e.file, WAV.encode(e.rec.samples, e.rec.sr, 24, tagsFor(e)));
+      e.rec.handle = fh; S.saved++;
+    } catch (err) { S.failed++; S.lastErr = String(err && err.message || err); console.error(err); }
+    finally { S.pending--; updateStatusSave(); }
+  });
+}
+window.addEventListener('beforeunload', ev => { if (S.pending > 0 || REC.on) { ev.preventDefault(); ev.returnValue = ''; } });
+
+/* ---------- buttons ---------- */
+function paintBtns() {
+  $('bRec').classList.toggle('on', REC.on); $('bRec').firstChild.textContent = REC.on ? '■ Stop ' : '● Record ';
+  const e = S.view[S.sel];
+  $('bOrig').firstChild.textContent = (PL.playing && PL.which === 'orig') ? '■ Original ' : '▶ Original ';
+  $('bMine').firstChild.textContent = (PL.playing && PL.which === 'rec') ? '■ Mine ' : '▶ Mine ';
+  $('bMine').disabled = !(e && e.rec); $('bAuto').disabled = $('bDel').disabled = $('bTrim').disabled = $('bUndo').disabled = !(e && e.rec);
+  for (const [i, r] of rowEls) { const b = r.querySelector('.acts .rec'); if (b) b.classList.toggle('on', REC.on && REC.entry === S.view[i]); }
+}
+$('bRec').onclick = toggleRecord;
+$('bOrig').onclick = () => { if (PL.playing && PL.which === 'orig') stopPlay(); else play('orig'); };
+$('bMine').onclick = () => { if (PL.playing && PL.which === 'rec') stopPlay(); else play('rec'); };
+$('bAuto').onclick = doAutoTrim; $('bTrim').onclick = doTrimSel; $('bDel').onclick = deleteSel; $('bUndo').onclick = undo; $('bNext').onclick = nextUnrecorded;
+rowsEl.addEventListener('mousedown', ev => {
+  const row = ev.target.closest('.row'); if (!row) return; ctx();
+  const i = +row.dataset.i, btn = ev.target.closest('button');
+  if (REC.on && !(btn && btn.dataset.a === 'r' && S.view[i] === REC.entry)) return;
+  if (S.sel !== i) selectIndex(i, { play: !btn });
+  if (btn) { const a = btn.dataset.a; if (a === 'o') play('orig'); else if (a === 'm') play('rec'); else if (a === 'r') toggleRecord(); }
+  ev.preventDefault(); listEl.focus({ preventScroll:true });
+});
+$('btnOpen').onclick = pickFolder;
+document.addEventListener('mousedown', ev => { if (ev.target.closest('button')) ev.preventDefault(); });
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', ev => {
+  const tag = ev.target.tagName;
+  if (ev.target === $('txtSearch')) {
+    if (ev.key === 'Escape') { ev.target.value = ''; ev.target.blur(); applyView(); }
+    else if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); ev.target.blur(); if (S.view.length) selectIndex(Math.max(0, S.sel)); }
+    return;
+  }
+  if ((tag === 'INPUT' && /^(text|search|number|email|url)$/.test(ev.target.type)) || tag === 'TEXTAREA' || ev.target.isContentEditable) return;   // typing in any text field: no shortcuts
+  if (ev.key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !REC.on) { ev.preventDefault(); $('txtSearch').focus(); $('txtSearch').select(); return; }
+  if (tag === 'SELECT') { if (ev.key === 'Escape') ev.target.blur(); if (ev.key !== 'Delete' && ev.key !== 'Backspace') return; ev.target.blur(); }
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); undo(); return; }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (tag === 'INPUT' && ev.key !== ' ' ) { /* checkboxes: allow our shortcuts */ }
+  const n = S.view.length;
+  switch (ev.key) {
+    case 'ArrowDown': ev.preventDefault(); if (n) selectIndex(S.sel < 0 ? 0 : S.sel + 1); break;
+    case 'ArrowUp':   ev.preventDefault(); if (n) selectIndex(S.sel < 0 ? 0 : S.sel - 1); break;
+    case 'PageDown':  ev.preventDefault(); if (n) selectIndex(Math.max(0, S.sel) + 8); break;
+    case 'PageUp':    ev.preventDefault(); if (n) selectIndex(Math.max(0, S.sel) - 8); break;
+    case 'Home':      ev.preventDefault(); if (n) selectIndex(0); break;
+    case 'End':       ev.preventDefault(); if (n) selectIndex(n - 1); break;
+    case ' ':         ev.preventDefault(); ctx(); if (PL.playing && PL.which === 'orig') stopPlay(); else play('orig'); break;
+    case 'r': case 'R': ev.preventDefault(); ctx(); toggleRecord(); break;
+    case 'p': case 'P': ev.preventDefault(); if (PL.playing && PL.which === 'rec') stopPlay(); else play('rec'); break;
+    case 'a': case 'A': ev.preventDefault(); doAutoTrim(); break;
+    case 'Delete': case 'Backspace': ev.preventDefault(); deleteSel(); break;
+    case 't': case 'T': ev.preventDefault(); doTrimSel(); break;
+    case 'u': case 'U': ev.preventDefault(); nextUnrecorded(); break;
+    case 'Escape': if (SEL.a != null) { SEL.a = SEL.b = null; drawOver(); } break;
+  }
+});
+
+/* ===================================================================
+   Opening the folder
+   =================================================================== */
+async function openRoot(dir) {
+  stopPlay(); S.dir = dir; S.entries = []; S.view = []; S.sel = -1; S.saved = S.failed = S.pending = 0; S.takesDir = null;
+  $('empty').style.display = 'none'; $('stMsg').textContent = 'Reading folder…';
+  S.recDir = await dir.getDirectoryHandle('recorded', { create:true });
+  // manifest (optional)
+  let man = [];
+  try { const f = await (await dir.getFileHandle('manifest.json')).getFile(); man = JSON.parse(await f.text()); } catch {}
+  const byFile = new Map(man.map(m => [m.file, m]));
+  const files = new Map();
+  for await (const [name, h] of dir.entries()) if (h.kind === 'file' && /\.wav$/i.test(name)) files.set(name, h);
+  const rec = new Map();
+  for await (const [name, h] of S.recDir.entries()) if (h.kind === 'file' && /\.wav$/i.test(name)) rec.set(name, h);
+  const order = man.length ? man.map(m => m.file).filter(f => files.has(f)) : [...files.keys()].sort(new Intl.Collator(undefined, { numeric:true }).compare);
+  let n = 0;
+  for (const f of order) {
+    const m = byFile.get(f) || {};
+    const e = { n: ++n, file: f, handle: files.get(f), type: m.type || 'cutscene', group: m.group || '', line: m.line || f.replace(/\.wav$/i, ''), seconds: m.seconds || 0, text: m.text || '', game: m.game_file || '', rec: null };
+    if (!m.seconds) { try { e.seconds = (await WAV.readMeta(await e.handle.getFile())).duration; } catch {} }
+    if (rec.has(f)) { e.rec = { handle: rec.get(f), samples: null, sr: 48000, dur: null, peaks: null, hist: [] }; try { const mm = await WAV.readMeta(await rec.get(f).getFile()); e.rec.dur = mm.duration; } catch {} }
+    S.entries.push(e);
+  }
+  applyView(); updateSayEmpty();
+  if (!S.entries.length) $('stMsg').textContent = 'No .wav files in that folder (open navi_to_record)';
+  listEl.focus(); if (S.view.length) selectIndex(0, { play:false });
+  try { await listDevices(); } catch {}
+}
+function updateSayEmpty() { if (!S.view.length) { $('sayLbl').textContent = 'No line selected'; } }
+async function pickFolder() {
+  try { const dir = await window.showDirectoryPicker({ id:'navirec', mode:'readwrite' }); await idb.set('last', dir); ctx(); await openRoot(dir); }
+  catch (err) { if (err && err.name !== 'AbortError') alert('Could not open folder: ' + err.message); }
+}
+$('btnReopen').onclick = async () => {
+  const h = await idb.get('last'); if (!h) return;
+  try { if ((await h.requestPermission({ mode:'readwrite' })) !== 'granted') return; ctx(); await openRoot(h); } catch (err) { alert('Could not reopen: ' + err.message); }
+};
+(async () => {
+  if (!('showDirectoryPicker' in window)) { $('unsupported').style.display = 'block'; $('btnOpen').disabled = true; return; }
+  const h = await idb.get('last'); if (h) { $('btnReopen').style.display = ''; $('btnReopen').textContent = 'Reopen “' + h.name + '”'; }
+  try { await listDevices(); } catch {}
+})();
+paintBtns();
+</script>
+</body>
+</html>
