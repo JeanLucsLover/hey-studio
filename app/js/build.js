@@ -190,7 +190,15 @@ export async function writeMod(parent, meta, files, onProgress = () => {}) {
       isMod = true;
     } catch { /* not a mod */ }
     if (isMod) {
-      await existing.removeEntry('romfs', { recursive: true }).catch(() => {});
+      // the old build's files go first, so none of them survive into the new one; if some can't be removed (the game
+      // or Longshot has them open), stop here and say so, rather than leave a mix of old and new files
+      try {
+        await existing.removeEntry('romfs', { recursive: true });
+      } catch (e) {
+        if (e?.name !== 'NotFoundError') {
+          throw new Error(`Couldn't replace the earlier build of "${name}": ${e?.message || e}. Close the game and Longshot, then build again.`);
+        }
+      }
       replaced = true;
       break;
     }

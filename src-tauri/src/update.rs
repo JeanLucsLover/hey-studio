@@ -39,7 +39,8 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Pending>) -> Result
 /// reopens it when it's done; "update-progress" events report the download as it goes.
 #[tauri::command]
 pub async fn update_install(app: AppHandle, pending: State<'_, Pending>) -> Result<(), String> {
-    let update = pending.0.lock().unwrap().take().ok_or("No update is waiting. Restart the app to check again.")?;
+    // a copy, so if the download fails (say, the internet drops) "Update now" can simply be pressed again
+    let update = pending.0.lock().unwrap().clone().ok_or("No update is waiting. Restart the app to check again.")?;
     let mut done = 0u64;
     update
         .download_and_install(

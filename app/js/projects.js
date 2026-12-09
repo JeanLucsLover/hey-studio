@@ -25,7 +25,10 @@ const S = load();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 export const list = () => S.list.slice();
-export const current = () => S.list.find((p) => p.id === S.cur);
+// The mod this page opened with. Switching or deleting a mod saves the choice and reloads, so until the reload,
+// anything still saving keeps going to this mod's files and settings, never to the newly chosen one's.
+const PAGE = S.list.find((p) => p.id === S.cur);
+export const current = () => PAGE;
 
 /** A mod's localStorage key for one of PER_MOD_KEYS. */
 export const keyFor = (p, k) => (p.first ? k : `${k}@${p.id}`);
@@ -60,6 +63,15 @@ export function choose(id) {
   if (!S.list.some((p) => p.id === id)) return;
   S.cur = id;
   save();
+}
+
+/** Add a mod whose folder (mods/<id>/) exists but which isn't in the list (its settings were lost). */
+export function adopt(id, name) {
+  if (S.list.some((p) => p.id === id) || id === 'first') return null;
+  const p = { id, name, createdAt: new Date().toISOString() };
+  S.list.push(p);
+  save();
+  return p;
 }
 
 /** Forget a mod and its settings (its files are removed by the caller first). Not the last one. */

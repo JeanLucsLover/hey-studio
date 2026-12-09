@@ -21,10 +21,13 @@ import { appPaths, isApp, longshotModsFolder, reveal, setupApp } from './native-
 import { initRoundTrip, renderRoundTrip } from './roundtrip-ui.js';
 import { initTips } from './tips.js';
 import { checkForUpdate } from './updates.js';
+import { begin, busyWith, during, onBusyChange } from './busy.js';
 
 initTips();
 await setupApp(); // the desktop app: files on disk and native dialogs (native-fs.js); nothing in a browser
-checkForUpdate({ busy: busyReason }); // the installed app: a bar at the top with "Update now" when there's a newer version
+/** Why the app can't close or change mod right now (recording, saving, building…), or null. */
+const busyNow = () => busyReason() ?? (busyWith() ? `Wait for ${busyWith()} to finish.` : null);
+checkForUpdate({ busy: busyNow }); // the installed app: a bar at the top with "Update now" when there's a newer version
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -132,8 +135,10 @@ if (new URLSearchParams(location.search).has('dev')) {
   $('#dev-nup').onclick = () => choose(urlSource('/dev/nup'));
 }
 
-$('#extract').onclick = async () => {
-  if (!picked) return;
+$('#extract').onclick = () => {
+  if (picked && !busyWith()) during('the extraction', extractNow);
+};
+async function extractNow() {
   const speakers = await (await fetch(new URL('../data/speakers.json', import.meta.url))).json();
   abort = new AbortController();
   $('#extract').disabled = true;
@@ -168,7 +173,7 @@ $('#extract').onclick = async () => {
     $('#cancel').hidden = true;
     abort = null;
   }
-};
+}
 $('#cancel').onclick = () => abort?.abort();
 
 $('#go-lines').onclick = () => showTab('lines');
@@ -606,7 +611,19 @@ async function importTakes(files) {
   const wavs = files.filter((f) => /\.wav$/i.test(f.name)).length;
   const source = wavs ? await askKind(wavs) : 'imported';
   if (!source) return;
-  const r = await addTakes(files, catalogue.lines, (d, t) => status(`Adding recordings ${d} / ${t}…`), source);
+  if (busyWith()) { notice(escapeHtml(busyNow()), 'bad'); return; }
+  let r;
+  try {
+    r = await during('adding recordings', () =>
+      addTakes(files, catalogue.lines, (d, t) => status(`Adding recordings ${d} / ${t}…`), source));
+  } catch (e) {
+    yoursIdx = { ...(await library.yours()) };
+    renderLines();
+    notice(`<b>Adding recordings stopped:</b> ${escapeHtml(e.message || String(e))}<br>` +
+      'The files before that one were added; the rest were not.', 'bad');
+    status('Adding recordings stopped.');
+    return;
+  }
   yoursIdx = { ...(await library.yours()) };
   for (const a of r.added) { player.forget(a.line); forgetTake(a.line.id); }
   const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
@@ -641,11 +658,12 @@ async function importTakes(files) {
 async function importForLine(line, file) {
   const source = await askKind(1, { file: file.name, label: line.label });
   if (!source) return;
+  if (busyWith()) { notice(escapeHtml(busyNow()), 'bad'); return; }
   let r;
   try {
-    r = await addTakeFor(line, file, source);
+    r = await during('adding a recording', () => addTakeFor(line, file, source));
   } catch (e) {
-    notice(`<b>Could not read <code>${escapeHtml(file.name)}</code>:</b> ${escapeHtml(e.message || String(e))}`, 'bad');
+    notice(`<b>Could not add <code>${escapeHtml(file.name)}</code>:</b> ${escapeHtml(e.message || String(e))}`, 'bad');
     return;
   }
   yoursIdx = { ...(await library.yours()) };
@@ -668,7 +686,12 @@ async function removeTake(line) {
 
 A copy is kept in this line's earlier takes, so you can bring it back on the Record tab.`)) return;
   if (player.playingId() === line.id) player.stop();
-  await library.removeTake(line.id);
+  try {
+    await during('removing a recording', () => library.removeTake(line.id));
+  } catch (e) {
+    notice(`<b>Could not remove your recording of ${escapeHtml(line.label)}:</b> ${escapeHtml(e.message || String(e))}`, 'bad');
+    return;
+  }
   player.forget(line);
   forgetTake(line.id);
   yoursIdx = { ...(await library.yours()) };
@@ -768,7 +791,9 @@ $('#export').onclick = async () => {
   btn.textContent = 'Cancel export';
   btn.title = 'Stop exporting (the files saved so far stay in the folder)';
   try {
-    const r = await exportWavs(rows, { ...X, signal: exportAbort.signal, onProgress: (d, t) => status(`Exporting ${d} / ${t}… (Cancel export stops it)`) });
+    const r = await during('the export', () => exportWavs(rows, {
+      ...X, signal: exportAbort.signal, onProgress: (d, t) => status(`Exporting ${d} / ${t}… (Cancel export stops it)`),
+    }));
     const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
     status(`Saved ${plural(r.count, X.what)}.`);
     const list = [...r.folders].sort((a, b) => a[0].localeCompare(b[0]));
@@ -818,10 +843,12 @@ const modMeta = () => ({
   version: $('#mod-version').value.trim() || '1.0.0',
 });
 {
-  const saved = JSON.parse(localStorage.getItem(MOD_KEY) ?? '{}');
-  $('#mod-name').value = saved.name ?? '';
-  $('#mod-author').value = saved.author ?? '';
-  $('#mod-version').value = saved.version ?? '';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(MOD_KEY) ?? '{}') ?? {}; } catch { /* damaged: start blank */ }
+  const text = (v) => (typeof v === 'string' ? v : '');
+  $('#mod-name').value = text(saved.name);
+  $('#mod-author').value = text(saved.author);
+  $('#mod-version').value = text(saved.version);
   $('#mod-zip').checked = !!saved.zip;
   const save = () => localStorage.setItem(MOD_KEY, JSON.stringify({
     name: $('#mod-name').value, author: $('#mod-author').value, version: $('#mod-version').value, zip: $('#mod-zip').checked,
@@ -908,6 +935,11 @@ async function runBuild(install) {
     if (e.name !== 'AbortError') showBuildResult('<b>Could not open that folder.</b> ' + escapeHtml(e.message || e), 'bad');
     return;
   }
+  if (busyWith()) { showBuildResult(escapeHtml(busyNow()), 'bad'); return; }
+  await during(install ? 'installing the mod' : 'the build', () => buildInto(install, parent, lines, meta));
+}
+
+async function buildInto(install, parent, lines, meta) {
   player.stop();
   buildAbort = new AbortController();
   $('#build').disabled = $('#build-install').disabled = true;
@@ -1015,7 +1047,7 @@ async function renderMods() {
   $('#mod-pick').replaceChildren(...ps.map((x, i) =>
     el('option', { value: x.id, textContent: `${x.name} · ${recs(counts[i])}`, selected: x.id === cur.id })));
   const only = ps.length < 2;
-  $('#mod-delete').disabled = only;
+  $('#mod-delete').disabled = only || !!busyWith();
   $('#mod-delete').title = only ? 'Your only mod: make another one before deleting this one'
     : "Delete this mod's recordings, takes and mixes for good";
 }
@@ -1033,7 +1065,16 @@ function closeName() {
   naming = null;
   $('#mod-name-row').hidden = true;
 }
+/** Say why the mod can't change right now (and put the picker back), or return false. */
+function modsBusy() {
+  const why = busyNow();
+  if (!why) return false;
+  status(why);
+  $('#mod-pick').value = projects.current().id;
+  return true;
+}
 function switchTo(id, why) {
+  if (modsBusy()) return;
   projects.choose(id);
   status(why);
   location.reload();
@@ -1064,11 +1105,12 @@ $('#mod-pick').onchange = () => {
 };
 $('#mod-delete').onclick = async () => {
   const cur = projects.current(), n = await library.recordingsOf(cur);
-  if (projects.list().length < 2) return;
+  if (projects.list().length < 2 || modsBusy()) return;
   if (!confirm(`Delete the mod "${cur.name}"?
 
 Its ${recs(n)}, every take, its mixes and its round trips are removed for good. ` +
     "This cannot be undone. Your other mods and the game's voice lines stay.")) return;
+  if (modsBusy()) return; // something started while the question was open
   await library.removeModFiles(cur);
   projects.forget(cur.id);
   status(`Deleted "${cur.name}".`);
@@ -1094,9 +1136,18 @@ const mb = (n) => (n / 1048576 >= 10 ? Math.round(n / 1048576) : (n / 1048576).t
 const stamp = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ` +
   `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
 let modAbort = null; // the backup or restore in progress, which Cancel stops
-function busyMods(on) {
+/** While anything is running (a backup, a build, an import…), the mod controls wait. */
+function lockMods() {
+  const on = !!busyWith();
   for (const s of ['#mod-backup', '#mod-pick', '#mod-new', '#mod-rename', '#mod-restore-input']) $(s).disabled = on;
+  $('#mod-delete').disabled = on || projects.list().length < 2;
   $('label[for=mod-restore-input]').classList.toggle('disabled', on);
+}
+onBusyChange(lockMods);
+let endModJob = null;
+function busyMods(on, what) {
+  if (on) endModJob = begin(what);
+  else endModJob?.();
   modAbort = on ? new AbortController() : null;
   $('#mod-cancel').hidden = !on;
   if (!on) renderMods();
@@ -1133,7 +1184,7 @@ $('#mod-backup').onclick = async () => {
       where: name + ' (in your downloads)',
     };
   }
-  busyMods(true);
+  busyMods(true, 'the backup');
   modMsg(`Backing up "${escapeHtml(p.name)}"…`);
   try {
     const r = await backupMod(p, write, {
@@ -1160,7 +1211,7 @@ $('#mod-restore-input').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  busyMods(true);
+  busyMods(true, 'the restore');
   modMsg(`Restoring ${escapeHtml(f.name)}…`);
   try {
     const r = await restoreMod(f, {
@@ -1184,10 +1235,31 @@ $('#mod-restore-input').onchange = async (e) => {
     busyMods(false);
   }
 };
+// a mod folder the list doesn't know (its settings were lost) comes back as a mod, so its recordings can be found
+{
+  const known = new Set(projects.list().map((p) => p.id));
+  const found = [];
+  for (const id of await library.modFolderIds()) {
+    if (known.has(id)) continue;
+    const p = projects.adopt(id, found.length ? `Recovered mod ${found.length + 1}` : 'Recovered mod');
+    if (p) found.push(p);
+  }
+  if (found.length) {
+    notice(`<b>Found ${found.length === 1 ? 'a mod' : `${found.length} mods`} that ${found.length === 1 ? 'was' : 'were'} missing from your list</b> ` +
+      '(its settings had been cleared) and added ' + (found.length === 1 ? 'it' : 'them') + ' back: ' +
+      found.map((p) => `<b>${escapeHtml(p.name)}</b>`).join(', ') +
+      `. Pick ${found.length === 1 ? 'it' : 'one'} under <b>Which mod are you working on?</b> on the Setup tab: ` +
+      `${found.length === 1 ? 'its' : 'their'} recordings and takes are all there, and you can rename ${found.length === 1 ? 'it' : 'them'}.`);
+  }
+}
+if (globalThis.heySettingsRestored) {
+  status('Your settings were brought back from their copy next to your recordings.');
+}
 await renderMods();
 
 catalogue = useCatalogue(await library.loadCatalogue());
 yoursIdx = { ...(await library.yours()) };
+if (library.problem()) notice('<b>Your recordings can’t be saved right now.</b> ' + escapeHtml(library.problem()), 'bad');
 if (catalogue) {
   showLibrary();
   const last = localStorage.getItem('hey.tab'); // reopen where you left off

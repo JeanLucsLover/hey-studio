@@ -154,6 +154,9 @@ function fadeEdges(x, inMs, outMs) {
   return x;
 }
 
+/** Game fit leaves takes quieter than this alone, and never boosts anything by more than MAX_BOOST_DB. */
+export const NEAR_SILENT_LUFS = -60, MAX_BOOST_DB = 40;
+
 export function targetLufs(origLufs, P) {
   return Math.round(P.ldMode) === 2 ? P.ldFix : (origLufs > -100 ? origLufs : P.ldFix) + P.ldOff;
 }
@@ -214,14 +217,17 @@ export async function renderMix(raw, orig, mix, onTrace, { keepLength = false } 
   const outLen = keepLength ? Math.max(orig.length, raw.length) : orig.length, y = new Float32Array(outLen);
   y.set(full.subarray(0, Math.min(outLen, full.length)));
   const tgt = targetLufs(lufsOf(orig), F), ceil = Math.pow(10, F.ceil / 20), l0 = lufsOf(y);
-  let gdb = tgt - l0, z = y;
-  for (let it = 0; it < 3; it++) {
+  // a take that's next to silent (room tone, to mute a line) stays as quiet as it was: lifting it to speech level
+  // would only turn its hiss up by 40 dB or more
+  const nearSilent = !(l0 > NEAR_SILENT_LUFS);
+  let gdb = nearSilent ? 0 : Math.min(tgt - l0, MAX_BOOST_DB), z = y;
+  for (let it = 0; it < (nearSilent ? 1 : 3); it++) {
     const k = Math.pow(10, gdb / 20), t = new Float32Array(outLen);
     for (let i = 0; i < outLen; i++) t[i] = y[i] * k;
     z = limitSignal(t, ceil);
     const err = tgt - lufsOf(z);
-    if (Math.abs(err) < 0.25) break;
-    gdb += err;
+    if (nearSilent || Math.abs(err) < 0.25) break;
+    gdb = Math.min(gdb + err, MAX_BOOST_DB);
   }
   fadeEdges(z, F.fadeIn, F.fadeOut);
   return { y: z, lufs: lufsOf(z), peak: peakDb(z), gain: gdb, target: tgt };

@@ -439,3 +439,6 @@ td.yours .len-mark { margin-left: 6px; font-size: 13px; cursor: help; }
 .rt-side h2 { margin: 0 2px; font-size: 14px; }
 .rt-side p { margin: 0 2px; }
 .rt-side select, .rt-side button, .rt-side .button { width: 100%; text-align: center; }
+
+/* the Record tab: takes that could not be saved */
+#rec-save.bad { color: var(--bad); font-weight: 600; cursor: help; }

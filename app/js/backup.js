@@ -58,6 +58,9 @@ function freeName(name) {
   }
 }
 
+/** The mod settings stored as JSON (the others are plain text, like the chosen mix's id). */
+const JSON_KEYS = new Set(['hey.mixes', 'hey.mix', 'hey.mod', 'hey.rec.view']);
+
 /** Only files a mod can have, and nothing that climbs out of its folder. */
 const safePath = (rel) =>
   library.MOD_FILES.some((r) => rel === r || rel.startsWith(r + '/')) && !rel.split('/').some((s) => s === '..' || s === '' || s === '.');
@@ -75,9 +78,24 @@ export async function restoreMod(blob, { onProgress = () => {}, signal } = {}) {
   }
   const metaEntry = entries.find((e) => e.name === META);
   if (!metaEntry) throw new Error("This zip isn't a Hey! Studio backup (it has no hey-studio-backup.json).");
-  const meta = JSON.parse(td.decode(await metaEntry.bytes()));
+  let meta;
+  try {
+    meta = JSON.parse(td.decode(await metaEntry.bytes()));
+  } catch {
+    meta = null;
+  }
+  if (!meta || typeof meta !== 'object') throw new Error('This backup is damaged (its hey-studio-backup.json can’t be read).');
   if (meta.format !== FORMAT) throw new Error(`This backup was made by a newer Hey! Studio (format ${meta.format}). Update the app to restore it.`);
   const files = entries.filter((e) => e.name.startsWith('mod/') && safePath(e.name.slice(4)));
+  const list = files.find((e) => e.name === 'mod/yours.json');
+  if (list) { // the list of recordings must be readable, or the restored mod would show none of them
+    let ok = false;
+    try {
+      const j = JSON.parse(td.decode(await list.bytes()));
+      ok = !!j && typeof j === 'object' && !Array.isArray(j);
+    } catch { /* damaged */ }
+    if (!ok) throw new Error('This backup is damaged (its list of recordings can’t be read).');
+  }
   const mod = projects.create(freeName(meta.mod?.name || 'Restored mod'));
   try {
     for (let i = 0; i < files.length; i++) {
@@ -87,7 +105,15 @@ export async function restoreMod(blob, { onProgress = () => {}, signal } = {}) {
     }
     for (const k of projects.PER_MOD_KEYS) {
       const v = meta.settings?.[k];
-      if (typeof v === 'string') localStorage.setItem(projects.keyFor(mod, k), v);
+      if (typeof v !== 'string') continue;
+      if (JSON_KEYS.has(k)) {
+        try {
+          JSON.parse(v); // damaged or hand-edited settings are left out, so the restored mod starts with the defaults
+        } catch {
+          continue;
+        }
+      }
+      localStorage.setItem(projects.keyFor(mod, k), v);
     }
   } catch (e) {
     // leave nothing half restored

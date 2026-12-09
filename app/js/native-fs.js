@@ -124,7 +124,7 @@ class DirHandle {
 
 /** Set up the desktop app's stand-ins. Call once, before anything uses storage. */
 export async function setupApp() {
-  if (!isApp) return;
+  if (!isApp || paths) return; // once (boot.js and main.js both ask)
   paths = await call('app_paths');
   sep = paths.data.includes('\\') ? '\\' : '/';
   const data = new DirHandle(paths.data, 'Hey! Studio');

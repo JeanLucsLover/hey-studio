@@ -33,6 +33,14 @@ jobs:
         run: |
           $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if ('${{ github.ref_name }}' -ne "v$v") { throw "Tag ${{ github.ref_name }} but tauri.conf.json says $v" }
+      - name: Check the app shows the same version
+        shell: pwsh
+        run: |
+          $v = [regex]::Escape((Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version)
+          $html = Get-Content app/index.html -Raw
+          foreach ($id in 'app-version', 'about-version') {
+            if ($html -notmatch "id=`"$id`"[^>]*>$v[ <]") { throw "app/index.html (#$id) doesn't show version $v" }
+          }
       - name: Build the installer
         working-directory: src-tauri
         env:

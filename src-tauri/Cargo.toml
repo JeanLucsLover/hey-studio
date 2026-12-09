@@ -18,6 +18,7 @@ cc = "1" # compiles libopus (vendor/opus)
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
+tauri-plugin-single-instance = "2" # opening the app again brings back the open window, so two never write over each other
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

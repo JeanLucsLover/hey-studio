@@ -60,7 +60,17 @@ export async function addTakes(files, lines, onProgress = () => {}, source = 'im
       continue;
     }
     const seconds = wav.channels[0].length / wav.sampleRate;
-    if (have[line.id]) res.replaced++;
+    const prev = have[line.id];
+    if (prev) {
+      res.replaced++;
+      if (!prev.inTakes) { // keep the recording this replaces among the line's earlier takes, as addTakeFor does
+        try {
+          await library.saveRawTake(line.id, await library.readTake(line.id));
+        } catch (e) {
+          if (e?.name !== 'NotFoundError') throw e; // the old file is gone: nothing to keep
+        }
+      }
+    }
     await library.saveTake(line.id, bytes, {
       source, file: f.name, seconds: Math.round(seconds * 100) / 100, sampleRate: wav.sampleRate, channels: wav.channels.length,
     });

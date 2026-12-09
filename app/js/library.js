@@ -95,6 +95,18 @@ export async function modFiles(p) {
   return out.sort();
 }
 
+/** The ids of every mod folder on disk (mods/<id>/), whether or not the list of mods knows it. */
+export async function modFolderIds() {
+  try {
+    const mods = await (await root()).getDirectoryHandle('mods');
+    const out = [];
+    for await (const [name, h] of mods.entries()) if (h.kind === 'directory') out.push(name);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /** Delete a mod's recordings, takes and round trips for good. */
 export async function removeModFiles(p) {
   const r = await root();
@@ -115,22 +127,36 @@ export async function clear() {
 // ---------- your recordings ----------
 
 let yoursIndex = null;
+let yoursProblem = null; // why yours.json couldn't be read, if it exists but is unreadable
 
 export async function yours() {
   if (yoursIndex) return yoursIndex;
   try {
     yoursIndex = JSON.parse(new TextDecoder().decode(await readFile(dir() + 'yours.json')));
-  } catch {
+    if (!yoursIndex || typeof yoursIndex !== 'object' || Array.isArray(yoursIndex)) throw new Error('it is not a list of recordings');
+  } catch (e) {
     yoursIndex = {};
+    // no file yet just means no recordings yet; anything else must not be saved over, or every recording would drop
+    // out of the list
+    if (e?.name !== 'NotFoundError') {
+      yoursProblem = `Hey! Studio could not read this mod's list of recordings (yours.json: ${e?.message || e}), so it ` +
+        "won't save anything over it. Your recordings are still on disk. Close Hey! Studio and open it again; if this " +
+        'keeps happening, please report it on GitHub.';
+    }
   }
   return yoursIndex;
 }
+
+/** Why recordings can't be saved in this mod right now (its list of recordings is unreadable), or null. */
+export const problem = () => yoursProblem;
+const guard = () => { if (yoursProblem) throw new Error(yoursProblem); };
 
 const saveYours = () => writeFile(dir() + 'yours.json', new TextEncoder().encode(JSON.stringify(yoursIndex)));
 const takePath = (id) => `${dir()}yours/${id}.wav`;
 
 export async function saveTake(id, bytes, meta) {
   await yours();
+  guard();
   await writeFile(takePath(id), bytes);
   const long = yoursIndex[id]?.long; // "let it run long" belongs to the line, so a new take keeps it
   yoursIndex[id] = { ...meta, ...(long ? { long } : {}), addedAt: new Date().toISOString() };
@@ -140,6 +166,7 @@ export async function saveTake(id, bytes, meta) {
 /** Let a line's recording run past the original's length in the mod (true), or cut it there (false, the default). */
 export async function setRunLong(id, on) {
   await yours();
+  guard();
   if (!yoursIndex[id]) return;
   if (on) yoursIndex[id].long = true;
   else delete yoursIndex[id].long;
@@ -152,6 +179,7 @@ export const readTake = (id) => readFile(takePath(id));
  *  can always be brought back from the Record tab. */
 export async function removeTake(id) {
   await yours();
+  guard();
   if (yoursIndex[id] && !yoursIndex[id].inTakes) {
     try {
       await saveRawTake(id, await readTake(id));
@@ -190,6 +218,18 @@ export async function rawTakes(id) {
 }
 
 export const readRawTake = (id, name) => readFile(`${dir()}takes/${id}/${name}`);
+
+/** Names of the files in one of the current mod's folders (e.g. 'roundtrips'), or [] if it has none. */
+export async function namesInMine(folder) {
+  try {
+    const { dir: d } = await dirFor(`${dir()}${folder}/x`, false);
+    const out = [];
+    for await (const [name, h] of d.entries()) if (h.kind === 'file') out.push(name);
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 /** Ask the browser not to evict the library when disk space runs low. */
 export async function persist() {

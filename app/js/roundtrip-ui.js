@@ -3,6 +3,7 @@
 // See roundtrip.js. Long files are written and read a piece at a time, so a whole cast doesn't fill the memory.
 import * as library from './library.js';
 import { key } from './projects.js';
+import { begin, busyWith } from './busy.js';
 import { to48k } from './build.js';
 import { decodeWav, encodeWav, pcm, readMonoAt, wavLayout } from './wav.js';
 import { KIND } from './catalogue.js';
@@ -41,7 +42,9 @@ export function initRoundTrip(a) {
   $('#rt-import-input').onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
-    if (files.length) await bringBack(files);
+    if (!files.length) return;
+    if (busyWith()) { msg(`Wait for ${busyWith()} to finish.`, 'warn'); return; }
+    await bringBack(files);
   };
   $('#rt-who').onchange = () => localStorage.setItem(key('hey.rt.who'), $('#rt-who').value);
   $('#rt-cancel').onclick = () => stop?.abort();
@@ -80,7 +83,10 @@ export function renderRoundTrip() {
 }
 
 /** Lock the buttons while working; Cancel shows. Returns the AbortSignal. */
-function working(on) {
+let endJob = null;
+function working(on, what = 'the round trip') {
+  if (on) endJob = begin(what);
+  else { endJob?.(); endJob = null; }
   busy = on;
   stop = on ? new AbortController() : null;
   $('#rt-cancel').hidden = !on;
@@ -129,6 +135,7 @@ async function readMono(id) {
 }
 
 async function exportDialog() {
+  if (busyWith()) { msg(`Wait for ${busyWith()} to finish.`, 'warn'); return; }
   const pick = $('#rt-who').value;
   const all = pick === ALL_ONE || pick === ALL_EACH;
   const groups = all ? castOf().map(([who]) => [who, linesOf(who)]) : [[pick, linesOf(pick)]];
@@ -258,9 +265,7 @@ async function storedMap(id) {
 async function storedMaps() {
   const out = [];
   try {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('hey-studio');
-    const d = await root.getDirectoryHandle('roundtrips');
-    for await (const [name] of d.entries()) {
+    for (const name of await library.namesInMine('roundtrips')) { // this mod's round trips
       const m = await storedMap(name.replace(/\.json$/, ''));
       if (isMap(m)) out.push(m);
     }

@@ -46,6 +46,10 @@ struct Stat {
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    // for testing only: another folder, so a test run never touches your real recordings
+    if let Some(d) = std::env::var_os("HEY_STUDIO_DATA") {
+        return Ok(PathBuf::from(d));
+    }
     Ok(app.path().local_data_dir().map_err(|e| e.to_string())?.join("Hey! Studio"))
 }
 
@@ -165,9 +169,10 @@ fn fs_remove(fs: State<'_, Fs>, path: String, recursive: bool) -> Result<(), Str
     let p = allowed(&fs, &path)?;
     match fs::metadata(&p) {
         Ok(m) if m.is_dir() => {
-            if recursive { fs::remove_dir_all(&p) } else { fs::remove_dir(&p) }.map_err(|e| e.to_string())
+            if recursive { fs::remove_dir_all(&p) } else { fs::remove_dir(&p) }
+                .map_err(|e| format!("Could not remove {}: {}", p.display(), friendly(&e)))
         }
-        Ok(_) => fs::remove_file(&p).map_err(|e| e.to_string()),
+        Ok(_) => fs::remove_file(&p).map_err(|e| format!("Could not remove {}: {}", p.display(), friendly(&e))),
         Err(_) => Err(format!("Not found: {}", p.display())),
     }
 }
@@ -182,7 +187,7 @@ fn fs_open(fs: State<'_, Fs>, path: String) -> Result<u32, String> {
     let mut tmp = p.clone().into_os_string();
     tmp.push(".partial");
     let tmp = PathBuf::from(tmp);
-    let f = File::create(&tmp).map_err(|e| format!("{}: {e}", p.display()))?;
+    let f = File::create(&tmp).map_err(|e| format!("{}: {}", p.display(), friendly(&e)))?;
     let mut next = fs.next.lock().unwrap();
     *next += 1;
     fs.writers.lock().unwrap().insert(*next, (f, p, tmp));
@@ -218,11 +223,28 @@ fn fs_write_file(fs: State<'_, Fs>, request: Request<'_>) -> Result<(), String> 
     let mut tmp = p.clone().into_os_string();
     tmp.push(".partial");
     let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, data).map_err(|e| format!("{}: {e}", p.display()))?;
-    if p.exists() {
-        fs::remove_file(&p).map_err(|e| e.to_string())?;
+    let mut f = File::create(&tmp).map_err(|e| format!("{}: {e}", p.display()))?;
+    f.write_all(data).map_err(|e| format!("{}: {e}", p.display()))?;
+    f.sync_all().map_err(|e| format!("{}: {e}", p.display()))?;
+    drop(f);
+    put_in_place(&tmp, &p)
+}
+
+/// Swap a finished temp file in for the real one in a single step, so a crash or power cut leaves either the old
+/// file or the new one, never neither (rename replaces an existing file on Windows too).
+fn put_in_place(tmp: &Path, p: &Path) -> Result<(), String> {
+    fs::rename(tmp, p).map_err(|e| format!("{}: {}", p.display(), friendly(&e)))
+}
+
+/// An OS error in words a person can act on.
+fn friendly(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(5) | Some(32) | Some(33) => {
+            "it is in use by another program (close the game, Longshot or anything else that has it open, then try again)".into()
+        }
+        Some(112) | Some(39) => "the disk is full".into(),
+        _ => e.to_string(),
     }
-    fs::rename(&tmp, &p).map_err(|e| e.to_string())
 }
 
 /// encodeURIComponent, undone.
@@ -248,10 +270,7 @@ fn fs_close(fs: State<'_, Fs>, id: u32) -> Result<(), String> {
     let (f, path, tmp) = fs.writers.lock().unwrap().remove(&id).ok_or("That file is closed")?;
     f.sync_all().map_err(|e| e.to_string())?;
     drop(f);
-    if path.exists() {
-        fs::remove_file(&path).map_err(|e| e.to_string())?;
-    }
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    put_in_place(&tmp, &path)
 }
 
 #[tauri::command]
@@ -329,6 +348,14 @@ fn allow_microphone(app: &tauri::App) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // must come first: a second copy hands over to the open one and quits before doing anything else
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
@@ -347,4 +374,28 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hey! Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_replaces_the_old_file_in_one_step() {
+        let dir = std::env::temp_dir().join(format!("hey-put-in-place-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (p, tmp) = (dir.join("yours.json"), dir.join("yours.json.partial"));
+        fs::write(&p, b"old").unwrap();
+        fs::write(&tmp, b"new").unwrap();
+        put_in_place(&tmp, &p).unwrap();
+        assert_eq!(fs::read(&p).unwrap(), b"new");
+        assert!(!tmp.exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn os_errors_in_plain_words() {
+        assert!(friendly(&std::io::Error::from_raw_os_error(5)).contains("in use"));
+        assert!(friendly(&std::io::Error::from_raw_os_error(112)).contains("disk is full"));
+    }
 }

@@ -437,14 +437,17 @@ function playOnSelect(l) {
   playWhich(w === 'mixed' && t.source === 'recorded' ? 'mixed' : 'yours');
 }
 
+/** One channel from a WAV's channels: a stereo take's channels are mixed together, not just the left one kept. */
+function toMono(chans) {
+  if (chans.length === 1) return chans[0];
+  const s = new Float32Array(chans[0].length);
+  for (const c of chans) for (let i = 0; i < s.length; i++) s[i] += c[i] / chans.length;
+  return s;
+}
+
 async function loadTake(l) {
   if (takes.has(l.id) || !idx[l.id]) return;
-  const chans = await to48k(decodeWav(await library.readTake(l.id)));
-  let s = chans[0];
-  if (chans.length > 1) {
-    s = new Float32Array(chans[0].length);
-    for (const c of chans) for (let i = 0; i < s.length; i++) s[i] += c[i] / chans.length;
-  }
+  const s = toMono(await to48k(decodeWav(await library.readTake(l.id))));
   if (!takes.has(l.id)) setTake(l, s, idx[l.id].source ?? 'imported', []);
 }
 
@@ -588,9 +591,19 @@ export const busyReason = () =>
   (mic.recording() ? 'Stop recording first.' : pending ? 'Wait a moment: your take is still saving.' : null);
 const queued = new Set();
 let saving = Promise.resolve();
+const failed = new Map(); // line id -> why its latest take couldn't be saved (until a save of it works)
 function paintSave() {
-  $('#rec-save').textContent = pending ? 'Saving…' : 'All saved';
-  $('#rec-save').className = pending ? 'warn' : 'ok';
+  const s = $('#rec-save');
+  if (pending) { s.textContent = 'Saving…'; s.className = 'warn'; s.title = ''; return; }
+  if (failed.size) {
+    s.textContent = `⚠ ${failed.size} take${failed.size === 1 ? '' : 's'} not saved`;
+    s.className = 'bad';
+    s.title = [...failed.values(), 'Record the line again, or restart Hey! Studio if this keeps happening.'].join('\n');
+    return;
+  }
+  s.textContent = 'All saved';
+  s.className = 'ok';
+  s.title = '';
 }
 
 // ---------- playing ----------
@@ -897,12 +910,23 @@ function queueSave(l) {
     const t = takes.get(l.id);
     try {
       if (!t) return;
+      // editing works in mono: a stereo recording (one you added) is kept among the earlier takes before it's replaced
+      const was = (await library.yours())[l.id];
+      if (was?.channels > 1 && !was.inTakes) {
+        try {
+          await library.saveRawTake(l.id, await library.readTake(l.id));
+        } catch (e) {
+          if (e?.name !== 'NotFoundError') throw e; // nothing left to keep
+        }
+      }
       await library.saveTake(l.id, encodeWav([t.samples], SR, tagsFor(l), 24), {
         source: t.source, file: 'recorded in Hey! Studio', seconds: Math.round((t.samples.length / SR) * 100) / 100,
         sampleRate: SR, channels: 1, peak: Math.round(t.peak * 1000) / 1000,
       });
       forget(l);
+      failed.delete(l.id);
     } catch (e) {
+      failed.set(l.id, `${l.label}: ${e.message || e}`);
       msg(`Could not save ${l.label}: ${e.message || e}`);
     } finally {
       pending--;
@@ -918,7 +942,9 @@ function queueRaw(l, raw) {
   saving = saving.then(async () => {
     try {
       await library.saveRawTake(l.id, encodeWav([raw], SR, tagsFor(l), 24));
+      failed.delete(l.id + ' raw');
     } catch (e) {
+      failed.set(l.id + ' raw', `${l.label} (the untouched take): ${e.message || e}`);
       msg(`Could not keep the take: ${e.message || e}`);
     } finally {
       pending--;
@@ -1047,7 +1073,7 @@ async function useEarlierTake() {
     const chans = await to48k(decodeWav(await library.readRawTake(l.id, name)));
     const t = take(l);
     stopSamples();
-    setTake(l, chans[0], 'recorded', t ? [...t.hist, t.samples] : []);
+    setTake(l, toMono(chans), 'recorded', t ? [...t.hist, t.samples] : []);
     SEL = { a: null, b: null };
     queueSave(l);
     msg(`Using the take from ${takeTime(name)} (untrimmed). Ctrl+Z goes back.`);
