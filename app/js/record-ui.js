@@ -356,14 +356,16 @@ function status(l) {
   const t = takes.get(l.id), y = idx[l.id] ?? {};
   const dur = t ? t.samples.length / SR : y.seconds, peak = t ? t.peak : y.peak;
   if (peak != null && peak >= 0.995) return { cls: 'b-clip', t: 'clipped', tip: 'Your take hits full scale: record it a little quieter' };
+  // Longer is flagged from LONG_MIN: the build cuts at the original's exact length, so there is no leeway.
+  // Shorter only from the tolerance: the rest is silence, which is harmless.
   const d = dur - l.seconds, tol = Math.max(0.15, l.seconds * 0.1);
-  if (Math.abs(d) <= tol) return { cls: 'b-ok', t: 'length ok' };
-  if (d > 0 && runsLong(l)) {
-    return { cls: 'b-runlong', t: `+${d.toFixed(2)} s · runs long`, tip: 'Longer than the original, and set to run long: the next line can start on top of it' };
+  if (d > LONG_MIN) {
+    return runsLong(l)
+      ? { cls: 'b-runlong', t: `+${d.toFixed(2)} s · runs long`, tip: 'Longer than the original, and set to run long: the next line can start on top of it' }
+      : { cls: 'b-long', t: `+${d.toFixed(2)} s long`, tip: 'Longer than the original: the end is cut when the mod is built (or let it run long, under the waveform)' };
   }
-  return d > 0
-    ? { cls: 'b-long', t: `+${d.toFixed(2)} s long`, tip: 'Longer than the original: the end is cut when the mod is built (or let it run long, under the waveform)' }
-    : { cls: 'b-short', t: `${d.toFixed(2)} s short`, tip: 'Shorter than the original: the rest is silence' };
+  if (-d <= tol) return { cls: 'b-ok', t: 'length ok' };
+  return { cls: 'b-short', t: `${d.toFixed(2)} s short`, tip: 'Shorter than the original: the rest is silence' };
 }
 
 function paintRow(r, l) {
